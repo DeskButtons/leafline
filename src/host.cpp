@@ -165,7 +165,7 @@ extern "C" int host_run(const char* data_dir, const char* ui_html) {
     WNDCLASSW wc{};
     wc.lpfnWndProc = proc;
     wc.hInstance = GetModuleHandleW(nullptr);
-    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(IDC_ARROW));
     wc.lpszClassName = L"Leafline";
     RegisterClassW(&wc);
     g_wnd = CreateWindowW(wc.lpszClassName, L"Leafline", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
