@@ -27,41 +27,42 @@ fn within(host: &str, domain: &str) -> bool {
     host.strip_suffix(domain).is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
 }
 
-/// One line of adblock.txt. Anything unsupported gives None and is ignored.
+/// Reads the domain from one adblock.txt line. Unsupported rules give None.
 fn parse_line(line: &str) -> Option<String> {
     let line = line.trim_start_matches('\u{feff}').trim();
     if line.starts_with('!') { return None; }
-    let mut words = line.split('#').next()?.split_whitespace();
-    let (first, second) = (words.next()?, words.next());
-    let domain = match second {
-        Some(d) if first == "0.0.0.0" || first == "127.0.0.1" => d,
-        Some(_) => return None,
-        None => match first.strip_prefix("||") {
-            Some(rule) => rule.strip_suffix('^')?,
-            None => first,
-        },
-    };
+    let mut rule = line.split('#').next().unwrap_or("").trim();
+    for prefix in ["0.0.0.0", "127.0.0.1"] {
+        if let Some(rest) = rule.strip_prefix(prefix) {
+            if rest.starts_with(char::is_whitespace) { rule = rest.trim_start(); }
+        }
+    }
+    let rule = rule.strip_prefix("||").unwrap_or(rule);
+    let rule = rule.strip_suffix('^').unwrap_or(rule);
+    let domain = rule.strip_prefix("*.").unwrap_or(rule);
     let valid = domain.contains('.')
         && domain.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
         && domain.parse::<std::net::Ipv4Addr>().is_err();
     valid.then(|| domain.to_ascii_lowercase())
 }
 
-/// adblock.txt, read once: next to the .exe first, otherwise in %APPDATA%\Leafline.
-fn user_domains() -> &'static HashSet<String> {
+/// Built once: every built-in domain first, then adblock.txt (next to the .exe, else %APPDATA%\Leafline).
+fn domains() -> &'static HashSet<String> {
     static LIST: OnceLock<HashSet<String>> = OnceLock::new();
     LIST.get_or_init(|| {
+        let mut set: HashSet<String> = DOMAINS.iter().map(|d| d.to_string()).collect();
         let beside = env::current_exe().ok().and_then(|p| Some(p.parent()?.join("adblock.txt")));
         let appdata = env::var_os("APPDATA").map(|p| PathBuf::from(p).join("Leafline").join("adblock.txt"));
-        let bytes = [beside, appdata].into_iter().flatten().find_map(|p| fs::read(p).ok());
-        bytes.map(|b| String::from_utf8_lossy(&b).lines().filter_map(parse_line).collect())
-            .unwrap_or_default()
+        if let Some(bytes) = [beside, appdata].into_iter().flatten().find_map(|p| fs::read(p).ok()) {
+            set.extend(String::from_utf8_lossy(&bytes).lines().filter_map(parse_line));
+        }
+        set
     })
 }
 
-/// Checks the host and each parent domain against the user's list.
-fn user_blocked(host: &str) -> bool {
-    let list = user_domains();
+/// True if the host or any parent domain is listed (ad.doubleclick.net matches doubleclick.net).
+fn listed(host: &str) -> bool {
+    let list = domains();
     std::iter::successors(Some(host), |h| h.split_once('.').map(|(_, parent)| parent))
         .any(|h| list.contains(h))
 }
@@ -74,8 +75,7 @@ fn blocked(url: &str) -> bool {
     let host = authority.rsplit('@').next().unwrap_or("");
     let host = host.split(':').next().unwrap_or("").trim_end_matches('.').to_ascii_lowercase();
     let path = path.split(['?', '#']).next().unwrap_or("");
-    DOMAINS.iter().any(|d| within(&host, d))
-        || user_blocked(&host)
+    listed(&host)
         || PATHS.iter().any(|(d, p)| within(&host, d)
             && path.strip_prefix(p).is_some_and(|r| r.is_empty() || p.ends_with('/') || r.starts_with('/')))
 }
