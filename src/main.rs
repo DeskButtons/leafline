@@ -13,7 +13,8 @@ extern "C" {
     fn host_focus_address();
 }
 
-const HOME: &str = "https://duckduckgo.com/";mod blocker;
+mod blocker;
+const HOME: &str = "https://duckduckgo.com/";
 
 struct Tab { id: i32, url: String, title: String }
 
