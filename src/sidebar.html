@@ -1,0 +1,45 @@
+<!doctype html><meta charset="utf-8">
+<style>
+:root{color-scheme:light dark;--bg:#d5e4d8;--card:#f4f8f4;--ink:#17261d}
+@media(prefers-color-scheme:dark){:root{--bg:#1d2a22;--card:#2e4034;--ink:#e6efe8}}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--bg);color:var(--ink);font:13px "Segoe UI",sans-serif;user-select:none}
+button,input{font:inherit;color:inherit;border:0;border-radius:8px;background:transparent;padding:7px 10px}
+button:hover,.on{background:var(--card)}
+input{background:var(--card);width:100%}
+nav{display:flex;gap:4px}
+#tabs{overflow-y:auto;flex:1}
+.tab{display:flex;border-radius:8px;margin-bottom:3px}
+.tab button:first-child{flex:1;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+</style>
+<nav><button data-c="back" title="Back">←</button><button data-c="forward" title="Forward">→</button><button data-c="reload" title="Reload">↻</button></nav>
+<input id="a" placeholder="Search or enter address" spellcheck="false">
+<div id="tabs"></div>
+<button data-c="new">+ New tab</button>
+<script>
+const host = window.chrome.webview, send = m => host.postMessage(m);
+document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => send(b.dataset.c));
+a.onkeydown = e => { if (e.key === 'Enter') { send('go ' + a.value); a.blur(); } };
+onkeydown = e => {
+  const m = e.ctrlKey && {t:'new', w:'closecur', l:'focus'}[e.key.toLowerCase()];
+  if (m) { e.preventDefault(); send(m); }
+};
+function button(text, msg) {
+  const b = document.createElement('button');
+  b.textContent = text; b.title = text; b.onclick = () => send(msg);
+  return b;
+}
+let last;
+host.addEventListener('message', ({data}) => {
+  tabs.replaceChildren(...data.tabs.map(t => {
+    const row = document.createElement('div');
+    row.className = 'tab' + (t.id === data.active ? ' on' : '');
+    row.append(button(t.title || t.url, 'sel ' + t.id), button('×', 'close ' + t.id));
+    return row;
+  }));
+  const cur = data.tabs.find(t => t.id === data.active);
+  const key = cur && cur.id + cur.url;
+  if (key !== last) { a.value = cur ? cur.url : ''; last = key; }
+});
+send('ready');
+</script>
