@@ -1,4 +1,5 @@
 // Win32 window and WebView2 hosting. All decisions are made in Rust (main.rs).
+#define UNICODE
 #include <windows.h>
 #include <wrl.h>
 #include <map>
