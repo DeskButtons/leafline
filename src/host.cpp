@@ -10,6 +10,7 @@ using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
 
 extern "C" void core_event(const char* msg);
+extern "C" int should_block(const char* url);  // blocker.rs
 
 struct View { ComPtr<ICoreWebView2Controller> ctl; ComPtr<ICoreWebView2> web; std::wstring url; };
 
@@ -28,11 +29,38 @@ static std::wstring wide(const char* s) {
     return w;
 }
 
-static void emit(const std::wstring& w) {
+static std::string utf8(const std::wstring& w) {
     int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, nullptr, 0, nullptr, nullptr);
     std::string s(n, 0);
     WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, &s[0], n, nullptr, nullptr);
-    core_event(s.c_str());
+    s.resize(n - 1);
+    return s;
+}
+
+static void emit(const std::wstring& w) { core_event(utf8(w).c_str()); }
+
+// Answers requests to ad and tracker addresses with an empty 403 before they reach the network.
+static void block_ads(ICoreWebView2* web) {
+    ComPtr<ICoreWebView2> base(web);
+    ComPtr<ICoreWebView2_22> web22;
+    if (SUCCEEDED(base.As(&web22)))  // also covers cross-site frames and workers
+        web22->AddWebResourceRequestedFilterWithRequestSourceKinds(L"*",
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL);
+    else
+        web->AddWebResourceRequestedFilter(L"*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
+    EventRegistrationToken t;
+    web->add_WebResourceRequested(Callback<ICoreWebView2WebResourceRequestedEventHandler>(
+        [](ICoreWebView2*, ICoreWebView2WebResourceRequestedEventArgs* a) -> HRESULT {
+            ComPtr<ICoreWebView2WebResourceRequest> req;
+            if (FAILED(a->get_Request(&req))) return S_OK;
+            LPWSTR uri = nullptr; req->get_Uri(&uri);
+            if (uri && should_block(utf8(uri).c_str())) {
+                ComPtr<ICoreWebView2WebResourceResponse> res;
+                if (SUCCEEDED(g_env->CreateWebResourceResponse(nullptr, 403, L"Blocked", L"", &res)))
+                    a->put_Response(res.Get());
+            }
+            CoTaskMemFree(uri); return S_OK;
+        }).Get(), &t);
 }
 
 static void layout() {
@@ -94,6 +122,7 @@ extern "C" void host_open(int id, const char* url) {
             ctl->get_CoreWebView2(&v.web);
             watch(id, v.web.Get());
             shortcuts(ctl);
+            block_ads(v.web.Get());
             v.web->Navigate(v.url.c_str());
             layout();
             return S_OK;
@@ -163,12 +192,18 @@ extern "C" int host_run(const char* data_dir, const char* ui_html) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     g_html = wide(ui_html);
 
-    WNDCLASSW wc{};
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = proc;
     wc.hInstance = GetModuleHandleW(nullptr);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.lpszClassName = L"Leafline";
-    RegisterClassW(&wc);
+    // Icon resource 1 comes from leafline.rc.
+    wc.hIcon = (HICON)LoadImageW(wc.hInstance, MAKEINTRESOURCEW(1), IMAGE_ICON,
+        GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR);
+    wc.hIconSm = (HICON)LoadImageW(wc.hInstance, MAKEINTRESOURCEW(1), IMAGE_ICON,
+        GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
+    RegisterClassExW(&wc);
     g_wnd = CreateWindowW(wc.lpszClassName, L"Leafline", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 1280, 800, nullptr, nullptr, wc.hInstance, nullptr);
     ShowWindow(g_wnd, SW_SHOWDEFAULT);

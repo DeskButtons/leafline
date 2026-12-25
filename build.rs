@@ -16,4 +16,6 @@ fn main() {
         println!("cargo:rustc-link-lib={lib}");
     }
     println!("cargo:rerun-if-changed=src/host.cpp");
+    embed_resource::compile("leafline.rc", embed_resource::NONE).manifest_optional().unwrap();
+    println!("cargo:rerun-if-changed=leafline.ico");
 }
