@@ -1,0 +1,170 @@
+// Tab sleeping, element hider and reader mode. Included by host.cpp.
+extern "C" const char* hidden_script(const char* url);
+extern "C" void hidden_change(const char* url, const char* selector, int add);
+static void create(int id);
+
+static const wchar_t* PICKER = LR"js((()=>{
+if(window.__lfStop)return window.__lfStop();
+const box=document.createElement('div');let el;
+box.style.cssText='position:fixed;pointer-events:none;z-index:2147483647;outline:2px solid #6fcf97;background:#6fcf9733';
+document.documentElement.append(box);
+const path=e=>{const p=[];for(;e&&e!==document.body;e=e.parentElement){
+ if(e.id){p.unshift('#'+CSS.escape(e.id));return p.join('>')}
+ let n=1;for(let s=e;s=s.previousElementSibling;)if(s.localName===e.localName)n++;
+ p.unshift(CSS.escape(e.localName)+':nth-of-type('+n+')')}
+ return 'body>'+p.join('>')};
+const over=e=>{el=e.target;const r=el.getBoundingClientRect();
+ Object.assign(box.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'})};
+const block=e=>{e.preventDefault();e.stopImmediatePropagation()};
+const stop=window.__lfStop=()=>{box.remove();delete window.__lfStop;
+ removeEventListener('mouseover',over,true);removeEventListener('click',click,true);
+ removeEventListener('keydown',key,true);removeEventListener('mousedown',block,true)};
+const key=e=>{if(e.key==='Escape'){block(e);stop()}};
+const click=e=>{block(e);const t=e.target;stop();
+ if(t===document.body||t===document.documentElement)return;
+ const sel=path(t);chrome.webview.postMessage('hide\n'+sel);
+ const toast=document.createElement('div'),b=document.createElement('button');
+ toast.textContent='Element hidden — ';b.textContent='Undo';
+ toast.style.cssText='position:fixed;left:20px;bottom:20px;z-index:2147483647;padding:12px 16px;border-radius:8px;background:#1d2a22;color:#e6efe8;font:14px Segoe UI,sans-serif';
+ b.style.cssText='border:0;background:none;color:#6fcf97;font:inherit;cursor:pointer';
+ b.onclick=()=>{chrome.webview.postMessage('undo\n'+sel);toast.remove()};
+ toast.append(b);document.documentElement.append(toast);setTimeout(()=>toast.remove(),5000)};
+addEventListener('mouseover',over,true);addEventListener('click',click,true);
+addEventListener('keydown',key,true);addEventListener('mousedown',block,true);
+})())js";
+
+static const wchar_t* READER = LR"js((()=>{
+if(window.__lfReader){window.__lfReader.remove();delete window.__lfReader;return}
+const len=e=>[...e.querySelectorAll(':scope>p')].reduce((n,p)=>n+p.innerText.length,0);
+let src=document.querySelector('article')||document.querySelector('main');
+if(!src||src.innerText.length<500)src=[...document.querySelectorAll('div,section')].sort((a,b)=>len(b)-len(a))[0]||document.body;
+const body=src.cloneNode(true);
+body.querySelectorAll('script,style,iframe,nav,aside,form,button,input,footer,svg').forEach(e=>e.remove());
+body.querySelectorAll('*').forEach(e=>[...e.attributes].forEach(a=>{if(/^(on|style|class)/i.test(a.name))e.removeAttribute(a.name)}));
+const host=document.createElement('div'),root=host.attachShadow({mode:'open'}),css=new CSSStyleSheet();
+css.replaceSync(':host{position:fixed;inset:0;z-index:2147483647;overflow:auto;overscroll-behavior:contain;background:#1d2a22;color:#e6efe8;font:19px/1.7 Georgia,serif;text-align:left}main{max-width:680px;margin:auto;padding:48px 24px}img,video{max-width:100%;height:auto}a{color:#6fcf97}h1,h2,h3{line-height:1.3}pre{overflow:auto}');
+root.adoptedStyleSheets=[css];
+const page=document.createElement('main'),h=document.createElement('h1');
+h.textContent=document.title;if(!body.querySelector('h1'))page.append(h);
+page.append(body);root.append(page);document.documentElement.append(host);
+window.__lfReader=host;host.tabIndex=0;host.focus();
+})())js";
+
+// Dims sleeping rows. Sidebar order matches the order of g_tabs (ids only grow).
+static void mark_sleeping() {
+    if (!g_ui.web) return;
+    std::wstring css;
+    int n = 0;
+    for (auto& [id, v] : g_tabs) {
+        ++n;
+        if (v.asleep) css += L"#tabs>.tab:nth-child(" + std::to_wstring(n) + L"){opacity:.45;font-style:italic}";
+    }
+    g_ui.web->ExecuteScript((L"(document.getElementById('zz')||document.head.appendChild(Object.assign("
+        L"document.createElement('style'),{id:'zz'}))).textContent='" + css + L"'").c_str(), nullptr);
+}
+
+static std::wstring source(ICoreWebView2* web) {
+    LPWSTR s = nullptr; web->get_Source(&s);
+    std::wstring out = s ? s : L"";
+    CoTaskMemFree(s);
+    return out;
+}
+
+static std::wstring rules_for(const std::wstring& url) { return wide(hidden_script(utf8(url).c_str())); }
+
+// Registers the page's hide rules to run before the next document is drawn.
+static void prepare_rules(int id, const std::wstring& url) {
+    View& v = g_tabs[id];
+    if (!v.web) return;
+    if (!v.script.empty()) v.web->RemoveScriptToExecuteOnDocumentCreated(v.script.c_str());
+    v.script.clear();
+    int gen = ++v.gen;
+    v.web->AddScriptToExecuteOnDocumentCreated(rules_for(url).c_str(),
+        Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>(
+            [id, gen](HRESULT hr, LPCWSTR script) -> HRESULT {
+                auto it = g_tabs.find(id);
+                if (FAILED(hr) || it == g_tabs.end() || !it->second.web) return S_OK;
+                if (it->second.gen == gen) it->second.script = script;
+                else it->second.web->RemoveScriptToExecuteOnDocumentCreated(script);
+                return S_OK;
+            }).Get());
+}
+
+static void attach_features(int id) {
+    ICoreWebView2* web = g_tabs[id].web.Get();
+    EventRegistrationToken t;
+    web->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>(
+        [id](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* a) -> HRESULT {
+            LPWSTR s = nullptr; a->get_Uri(&s);
+            if (s) prepare_rules(id, s);
+            CoTaskMemFree(s); return S_OK;
+        }).Get(), &t);
+    ComPtr<ICoreWebView2> base(web);
+    ComPtr<ICoreWebView2_2> web2;
+    if (SUCCEEDED(base.As(&web2)))
+        web2->add_DOMContentLoaded(Callback<ICoreWebView2DOMContentLoadedEventHandler>(
+            [](ICoreWebView2* w, ICoreWebView2DOMContentLoadedEventArgs*) -> HRESULT {
+                w->ExecuteScript(rules_for(source(w)).c_str(), nullptr); return S_OK;
+            }).Get(), &t);
+    web->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>(
+        [id](ICoreWebView2* w, ICoreWebView2NavigationCompletedEventArgs*) -> HRESULT {
+            int& y = g_tabs[id].scroll;
+            if (y > 0) w->ExecuteScript((L"window.scrollTo(0," + std::to_wstring(y) + L")").c_str(), nullptr);
+            y = 0; return S_OK;
+        }).Get(), &t);
+    // Pages may only add or undo hide rules for their own address; they cannot send browser commands.
+    web->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>(
+        [](ICoreWebView2* w, ICoreWebView2WebMessageReceivedEventArgs* a) -> HRESULT {
+            LPWSTR s = nullptr;
+            if (SUCCEEDED(a->TryGetWebMessageAsString(&s)) && s) {
+                std::wstring m = s;
+                bool add = m.rfind(L"hide\n", 0) == 0;
+                if (add || m.rfind(L"undo\n", 0) == 0) {
+                    std::wstring url = source(w);
+                    hidden_change(utf8(url).c_str(), utf8(m.substr(5)).c_str(), add);
+                    w->ExecuteScript(rules_for(url).c_str(), nullptr);
+                }
+            }
+            CoTaskMemFree(s); return S_OK;
+        }).Get(), &t);
+}
+
+static void sleep_tabs() {
+    for (auto& [key, v] : g_tabs) {
+        int id = key;
+        if (id == g_active || !v.web || GetTickCount64() - v.seen < 300000) continue;
+        ComPtr<ICoreWebView2_8> web8;
+        BOOL audio = FALSE;
+        if (SUCCEEDED(v.web.As(&web8))) web8->get_IsDocumentPlayingAudio(&audio);
+        if (audio) continue;
+        ULONGLONG seen = v.seen;
+        v.web->ExecuteScript(L"Math.round(window.scrollY)", Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
+            [id, seen](HRESULT, LPCWSTR result) -> HRESULT {
+                auto it = g_tabs.find(id);
+                if (it == g_tabs.end() || id == g_active || !it->second.web || it->second.seen != seen) return S_OK;
+                View& t = it->second;
+                t.scroll = result ? _wtoi(result) : 0;
+                t.url = source(t.web.Get());
+                t.ctl->Close(); t.ctl.Reset(); t.web.Reset();
+                t.script.clear();
+                t.asleep = true;
+                mark_sleeping();
+                return S_OK;
+            }).Get());
+    }
+}
+
+static void wake(int id) {
+    auto it = g_tabs.find(id);
+    if (it == g_tabs.end() || !it->second.asleep) return;
+    it->second.asleep = false;
+    create(id);
+    mark_sleeping();
+}
+
+static void page_tool(WPARAM key) {
+    auto it = g_tabs.find(g_active);
+    if (it == g_tabs.end() || !it->second.web) return;
+    it->second.ctl->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+    it->second.web->ExecuteScript(key == 'H' ? PICKER : READER, nullptr);
+}

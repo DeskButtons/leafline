@@ -12,7 +12,8 @@ using Microsoft::WRL::ComPtr;
 extern "C" void core_event(const char* msg);
 extern "C" int should_block(const char* url);  // blocker.rs
 
-struct View { ComPtr<ICoreWebView2Controller> ctl; ComPtr<ICoreWebView2> web; std::wstring url; };
+struct View { ComPtr<ICoreWebView2Controller> ctl; ComPtr<ICoreWebView2> web; std::wstring url;
+    ULONGLONG seen = 0; bool asleep = false; int scroll = 0; std::wstring script; int gen = 0; };
 
 static HWND g_wnd;
 static ComPtr<ICoreWebView2Environment> g_env;
@@ -84,6 +85,8 @@ static void layout() {
     }
 }
 
+#include "features.h"
+
 static void shortcuts(ICoreWebView2Controller* ctl) {
     EventRegistrationToken t;
     ctl->add_AcceleratorKeyPressed(Callback<ICoreWebView2AcceleratorKeyPressedEventHandler>(
@@ -91,6 +94,9 @@ static void shortcuts(ICoreWebView2Controller* ctl) {
             COREWEBVIEW2_KEY_EVENT_KIND kind; UINT key;
             a->get_KeyEventKind(&kind); a->get_VirtualKey(&key);
             if (kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || !(GetKeyState(VK_CONTROL) & 0x8000)) return S_OK;
+            if ((GetKeyState(VK_SHIFT) & 0x8000) && (key == 'H' || key == 'R')) {
+                a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP + 1, key, 0); return S_OK;
+            }
             const char* cmd = key == 'T' ? "new" : key == 'W' ? "closecur" : key == 'L' ? "focus" : nullptr;
             if (cmd) { a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP, 0, (LPARAM)cmd); }
             return S_OK;
@@ -120,8 +126,7 @@ static void watch(int id, ICoreWebView2* web) {
         }).Get(), &t);
 }
 
-extern "C" void host_open(int id, const char* url) {
-    g_tabs[id].url = wide(url);
+static void create(int id) {
     g_env->CreateCoreWebView2Controller(g_wnd, Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
         [id](HRESULT hr, ICoreWebView2Controller* ctl) -> HRESULT {
             if (FAILED(hr) || !ctl) return hr;
@@ -133,19 +138,33 @@ extern "C" void host_open(int id, const char* url) {
             watch(id, v.web.Get());
             shortcuts(ctl);
             block_ads(v.web.Get());
+            attach_features(id);
             v.web->Navigate(v.url.c_str());
             layout();
             return S_OK;
         }).Get());
 }
 
-extern "C" void host_show(int id) { g_active = id; layout(); }
+extern "C" void host_open(int id, const char* url) {
+    g_tabs[id].url = wide(url);
+    g_tabs[id].seen = GetTickCount64();
+    create(id);
+}
+
+extern "C" void host_show(int id) {
+    auto old = g_tabs.find(g_active);
+    if (old != g_tabs.end()) old->second.seen = GetTickCount64();  // idle time starts now
+    g_active = id;
+    wake(id);
+    layout();
+}
 
 extern "C" void host_close(int id) {
     auto it = g_tabs.find(id);
     if (it == g_tabs.end()) return;
     if (it->second.ctl) it->second.ctl->Close();
     g_tabs.erase(it);
+    mark_sleeping();
 }
 
 extern "C" void host_navigate(int id, const char* url) {
@@ -184,6 +203,7 @@ static void start_ui() {
                     if (SUCCEEDED(a->TryGetWebMessageAsString(&s)) && s) emit(s);
                     CoTaskMemFree(s); return S_OK;
                 }).Get(), &t);
+            shortcuts(ctl);
             layout();
             g_ui.web->NavigateToString(g_html.c_str());
             return S_OK;
@@ -193,6 +213,8 @@ static void start_ui() {
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_SIZE && w != SIZE_MINIMIZED) { layout(); return 0; }
     if (m == WM_APP) { core_event((const char*)l); return 0; }
+    if (m == WM_APP + 1) { page_tool(w); return 0; }
+    if (m == WM_TIMER) { sleep_tabs(); return 0; }
     if (m == WM_DESTROY) { PostQuitMessage(0); return 0; }
     return DefWindowProcW(h, m, w, l);
 }
@@ -217,6 +239,7 @@ extern "C" int host_run(const char* data_dir, const char* ui_html) {
     g_wnd = CreateWindowW(wc.lpszClassName, L"Leafline", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 1280, 800, nullptr, nullptr, wc.hInstance, nullptr);
     ShowWindow(g_wnd, SW_SHOWDEFAULT);
+    SetTimer(g_wnd, 1, 30000, nullptr);
 
     HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, wide(data_dir).c_str(), nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
