@@ -29,8 +29,13 @@ function draw(){
     ()=>[row('Block ads and trackers',toggle('blocker')),row('Cookies, cache, site data and history',button('Clear Session & Cache','clearcache','This signs you out and deletes history and zoom levels. Continue?')),
       el('h3',{textContent:'Sites with hidden elements'}),...(s.hidden.length?s.hidden.map(d=>row(d,button('Clear Rules','set clear '+d))):[row('None yet')])],
     ()=>[['Ctrl+T','New tab'],['Ctrl+Shift+T','Reopen closed tab'],['Ctrl+W','Close tab'],['Ctrl+L','Address bar'],['Ctrl+S','Compact sidebar'],['Ctrl+Alt+N','Split view'],['Ctrl+Shift+H','Hide element'],['Ctrl+Shift+R','Reader mode'],['Ctrl+,','Settings'],['Ctrl + / - / 0','Zoom']].map(([k,t])=>row(t,el('kbd',{textContent:k}))),
-    ()=>{const list=el('div',{}),show=()=>list.replaceChildren(...past.filter(([u,t])=>(u+' '+t).toLowerCase().includes(find.toLowerCase())).slice(0,200).map(([u,t])=>row(el('span',{textContent:t||u,title:u}),button('Open','open '+u))));
-      show();return[el('input',{type:'search',value:find,placeholder:'Filter history',style:'width:100%',oninput:e=>{find=e.target.value;show()}}),list]}];
+    ()=>{const list=el('div',{}),boxes=()=>[...list.querySelectorAll('input')],
+      all=el('input',{type:'checkbox',onchange:()=>boxes().forEach(b=>b.checked=all.checked)}),
+      show=()=>{all.checked=false;list.replaceChildren(...past.filter(([u,t])=>(u+' '+t).toLowerCase().includes(find.toLowerCase())).slice(0,200).map(([u,t])=>row(el('label',{style:'flex:1;min-width:0;overflow-wrap:anywhere'},el('input',{type:'checkbox',value:u+'\t'+t}),' ',el('span',{textContent:t||u,title:u})),button('Open','open '+u))))};
+      list.onchange=()=>{all.checked=boxes().every(b=>b.checked)};
+      const remove=el('button',{textContent:'Delete Selected',onclick:()=>{const picked=boxes().filter(b=>b.checked).map(b=>b.value);if(picked.length)send('history_del '+picked.join('\n'))}});
+      show();return[el('input',{type:'search',value:find,placeholder:'Filter history',style:'width:100%',oninput:e=>{find=e.target.value;show()}}),
+        row(el('label',{},all,' Select All'),el('span',{},remove,' ',button('Clear All History','history_clear','Delete all browsing history?'))),list]}];
   main.replaceChildren(el('h2',{textContent:tabs[tab]}),...pages[tab]());
 }
 chrome.webview.addEventListener('message',e=>{if(e.data.history)past=e.data.history;else s=e.data;draw()});

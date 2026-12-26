@@ -33,6 +33,8 @@ extern "C" const char* history_json();
 extern "C" double zoom_get(const char* url);
 extern "C" void zoom_set(const char* url, double zoom);
 extern "C" void store_clear();
+extern "C" void history_del(const char* lines);
+extern "C" void history_clear();
 
 static std::wstring wide(const char* s) {
     int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, nullptr, 0);

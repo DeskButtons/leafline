@@ -48,6 +48,26 @@ pub extern "C" fn history_json() -> *const c_char {
     })
 }
 
+/// Removes one entry for each "url<tab>title" line given, newest first.
+#[no_mangle]
+pub extern "C" fn history_del(lines: *const c_char) {
+    let lines = unsafe { text(lines) };
+    HISTORY.with(|h| {
+        let mut h = h.borrow_mut();
+        for line in lines.split('\n') {
+            if let Some(i) = h.iter().rposition(|l| l == line) { h.remove(i); }
+        }
+        let body: String = h.iter().map(|l| format!("{l}\n")).collect();
+        let _ = fs::write(path("history.txt"), body);
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn history_clear() {
+    HISTORY.with(|h| h.borrow_mut().clear());
+    let _ = fs::remove_file(path("history.txt"));
+}
+
 #[no_mangle]
 pub extern "C" fn zoom_get(url: *const c_char) -> f64 {
     let Some(domain) = host(&unsafe { text(url) }) else { return 1.0 };
@@ -68,8 +88,7 @@ pub extern "C" fn zoom_set(url: *const c_char, zoom: f64) {
 
 #[no_mangle]
 pub extern "C" fn store_clear() {
-    HISTORY.with(|h| h.borrow_mut().clear());
+    history_clear();
     ZOOM.with(|z| z.borrow_mut().clear());
-    let _ = fs::remove_file(path("history.txt"));
     let _ = fs::remove_file(path("zoom.txt"));
 }
