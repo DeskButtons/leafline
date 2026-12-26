@@ -16,6 +16,7 @@ extern "C" {
 mod blocker;
 mod hidden;
 mod settings;
+
 const HOME: &str = "https://duckduckgo.com/";
 
 struct Tab { id: i32, url: String, title: String }
@@ -37,16 +38,28 @@ fn data_dir() -> PathBuf {
 fn resolve(input: &str) -> String {
     let s = input.trim();
     let lower = s.to_ascii_lowercase();
+    if let Some((bang, query)) = s.split_once(' ') {
+        let base = match bang {
+            "yt" => Some("https://www.youtube.com/results?search_query="),
+            "gh" => Some("https://github.com/search?q="),
+            "st" => Some("https://store.steampowered.com/search/?term="),
+            _ => None,
+        };
+        if let Some(base) = base { return format!("{base}{}", encode(query.trim())); }
+    }
     if lower.starts_with("http://") || lower.starts_with("https://") { return s.into(); }
     if !s.contains(' ') {
         if lower.starts_with("localhost") { return format!("http://{s}"); }
         if s.contains('.') { return format!("https://{s}"); }
     }
-    let q: String = s.bytes().map(|b| match b {
+    settings::search_url(&encode(s))
+}
+
+fn encode(s: &str) -> String {
+    s.bytes().map(|b| match b {
         b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
         _ => format!("%{b:02X}"),
-    }).collect();
-    settings::search_url(&q)
+    }).collect()
 }
 
 fn json_str(s: &str) -> String {
@@ -114,7 +127,7 @@ pub extern "C" fn core_event(msg: *const c_char) {
             if STATE.with(|s| s.borrow().tabs.is_empty()) {
                 let saved = fs::read_to_string(data_dir().join("session.txt")).unwrap_or_default();
                 for url in saved.lines().filter(|l| l.starts_with("http")) { open(url); }
-                if saved.is_empty() { open(HOME); }
+                if STATE.with(|s| s.borrow().tabs.is_empty()) { open(HOME); }
             }
         }
         "new" => { open(HOME); unsafe { host_focus_address() } }

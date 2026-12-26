@@ -52,6 +52,8 @@ static void toggle_settings() {
 
 static void set(const std::string& key, const std::string& value) {
     setting_set(key.c_str(), value.c_str());
+    if (key == "blocker")
+        for (auto& [id, v] : g_tabs) if (v.web) apply_blocker(v.web.Get());
     layout(); sidebar_state(); settings_state();
 }
 
@@ -59,9 +61,10 @@ static void set(const std::string& key, const std::string& value) {
 static void ui_message(const std::wstring& m) {
     if (m == L"settings") toggle_settings();
     else if (m == L"state") settings_state();
-    else if (m == L"ready") { emit(m); sidebar_state(); }
+    else if (m == L"ready") { emit(m); sidebar_state(); mark_sleeping(); }
     else if (m == L"unsplit") { g_split = 0; layout(); sidebar_state(); }
     else if (m.rfind(L"split ", 0) == 0) split_with(_wtoi(m.c_str() + 6));
+    else if (m == L"downloads") ShellExecuteW(g_wnd, L"open", L"shell:downloads", nullptr, nullptr, SW_SHOWNORMAL);
     else if (m == L"sleepnow") sleep_tabs(true);
     else if (m == L"default") ShellExecuteW(g_wnd, L"open", L"ms-settings:defaultapps", nullptr, nullptr, SW_SHOWNORMAL);
     else if (m == L"clearcache") {
@@ -75,8 +78,21 @@ static void ui_message(const std::wstring& m) {
     } else emit(m);
 }
 
+static void zoom(WPARAM key) {
+    auto it = g_tabs.find(g_active);
+    if (g_show_settings || it == g_tabs.end() || !it->second.ctl) return;
+    double z = 1.0;
+    it->second.ctl->get_ZoomFactor(&z);
+    if (key == VK_OEM_PLUS || key == VK_ADD) z = z < 2.9 ? z + 0.1 : 3.0;
+    else if (key == VK_OEM_MINUS || key == VK_SUBTRACT) z = z > 0.6 ? z - 0.1 : 0.5;
+    else z = 1.0;
+    it->second.zoom = z;
+    it->second.ctl->put_ZoomFactor(z);
+}
+
 static void command(WPARAM key) {
     if (key == 'H' || key == 'R') { if (!g_show_settings) page_tool(key); }
+    else if (key == VK_OEM_PLUS || key == VK_ADD || key == VK_OEM_MINUS || key == VK_SUBTRACT || key == '0' || key == VK_NUMPAD0) zoom(key);
     else if (key == 'S') set("compact", setting("compact") ? "0" : "1");
     else if (key == VK_OEM_COMMA) toggle_settings();
     else if (key == 'N') { if (g_split) ui_message(L"unsplit"); else split_with(g_active); }

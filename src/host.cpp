@@ -14,7 +14,7 @@ extern "C" void core_event(const char* msg);
 extern "C" int should_block(const char* url);  // blocker.rs
 
 struct View { ComPtr<ICoreWebView2Controller> ctl; ComPtr<ICoreWebView2> web; std::wstring url;
-    ULONGLONG seen = 0; bool asleep = false; int scroll = 0; std::wstring script; int gen = 0; };
+    ULONGLONG seen = 0; bool asleep = false; int scroll = 0; std::wstring script; int gen = 0; double zoom = 1.0; };
 
 static HWND g_wnd;
 static ComPtr<ICoreWebView2Environment> g_env;
@@ -61,6 +61,10 @@ static std::wstring field(const std::wstring& json, const std::wstring& name) {
 }
 
 // Pauses each request and makes blocked ones fail like a network error, so no reply reaches the page.
+static void apply_blocker(ICoreWebView2* web) {  // no DevTools traffic while the blocker is off
+    web->CallDevToolsProtocolMethod(setting("blocker") ? L"Fetch.enable" : L"Fetch.disable", L"{}", nullptr);
+}
+
 static void block_ads(ICoreWebView2* web) {
     ComPtr<ICoreWebView2DevToolsProtocolEventReceiver> paused;
     if (FAILED(web->GetDevToolsProtocolEventReceiver(L"Fetch.requestPaused", &paused))) return;
@@ -79,7 +83,7 @@ static void block_ads(ICoreWebView2* web) {
                 w->CallDevToolsProtocolMethod(L"Fetch.continueRequest", (params + L"}").c_str(), nullptr);
             return S_OK;
         }).Get(), &t);
-    web->CallDevToolsProtocolMethod(L"Fetch.enable", L"{}", nullptr);
+    apply_blocker(web);
 }
 
 static void layout() {
@@ -108,6 +112,9 @@ static void shortcuts(ICoreWebView2Controller* ctl) {
             COREWEBVIEW2_KEY_EVENT_KIND kind; UINT key;
             a->get_KeyEventKind(&kind); a->get_VirtualKey(&key);
             if ((kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && kind != COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN) || !(GetKeyState(VK_CONTROL) & 0x8000)) return S_OK;
+            if (key == VK_OEM_PLUS || key == VK_ADD || key == VK_OEM_MINUS || key == VK_SUBTRACT || key == '0' || key == VK_NUMPAD0) {
+                a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP + 1, key, 0); return S_OK;
+            }
             bool shift = GetKeyState(VK_SHIFT) & 0x8000, alt = GetKeyState(VK_MENU) & 0x8000;
             if (key == VK_OEM_COMMA || (key == 'S' && !shift) || (key == 'N' && alt)) {
                 a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP + 1, key, 0); return S_OK;
@@ -159,6 +166,7 @@ static void create(int id) {
             shortcuts(ctl);
             block_ads(v.web.Get());
             attach_features(id);
+            ctl->put_ZoomFactor(v.zoom);
             v.web->Navigate(v.url.c_str());
             layout();
             return S_OK;
@@ -192,14 +200,17 @@ extern "C" void host_close(int id) {
 }
 
 extern "C" void host_navigate(int id, const char* url) {
-    View& v = g_tabs[id];
+    auto it = g_tabs.find(id);
+    if (it == g_tabs.end()) return;
+    View& v = it->second;
     v.url = wide(url);
     if (v.web) v.web->Navigate(v.url.c_str());
 }
 
 extern "C" void host_action(int id, int action) {
-    auto& web = g_tabs[id].web;
-    if (!web) return;
+    auto it = g_tabs.find(id);
+    if (it == g_tabs.end() || !it->second.web) return;
+    auto& web = it->second.web;
     if (action == 0) web->GoBack(); else if (action == 1) web->GoForward(); else web->Reload();
 }
 
@@ -208,7 +219,7 @@ extern "C" void host_ui(const char* json) {
 }
 
 extern "C" void host_focus_address() {
-    if (!g_ui.web) return;
+    if (!g_ui.web || !g_ui.ctl) return;
     g_ui.ctl->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
     g_ui.web->ExecuteScript(L"a.focus();a.select()", nullptr);
 }
@@ -271,7 +282,11 @@ extern "C" int host_run(const char* data_dir, const char* ui_html) {
     HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, wide(data_dir).c_str(), nullptr,
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [](HRESULT res, ICoreWebView2Environment* env) -> HRESULT {
-                if (FAILED(res) || !env) return res;
+                if (FAILED(res) || !env) {
+                    MessageBoxW(g_wnd, L"WebView2 could not start. Update or reinstall the Microsoft Edge WebView2 Runtime.", L"Leafline", MB_ICONERROR);
+                    PostQuitMessage(1);
+                    return res;
+                }
                 g_env = env;
                 start_ui();
                 return S_OK;

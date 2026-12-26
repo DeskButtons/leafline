@@ -50,17 +50,13 @@ page.append(body);root.append(page);document.documentElement.append(host);
 window.__lfReader=host;host.tabIndex=0;host.focus();
 })())js";
 
-// Dims sleeping rows. Sidebar order matches the order of g_tabs (ids only grow).
+// Sends the IDs of sleeping tabs to the sidebar.
 static void mark_sleeping() {
     if (!g_ui.web) return;
-    std::wstring css;
-    int n = 0;
-    for (auto& [id, v] : g_tabs) {
-        ++n;
-        if (v.asleep) css += L"#tabs>.tab:nth-child(" + std::to_wstring(n) + L"){opacity:.45;font-style:italic}";
-    }
-    g_ui.web->ExecuteScript((L"(document.getElementById('zz')||document.head.appendChild(Object.assign("
-        L"document.createElement('style'),{id:'zz'}))).textContent='" + css + L"'").c_str(), nullptr);
+    std::wstring ids;
+    for (auto& [id, v] : g_tabs)
+        if (v.asleep) ids += std::to_wstring(id) + L",";
+    g_ui.web->ExecuteScript((L"window.lfSleep&&lfSleep([" + ids + L"])").c_str(), nullptr);
 }
 
 static std::wstring source(ICoreWebView2* web) {
@@ -74,8 +70,9 @@ static std::wstring rules_for(const std::wstring& url) { return wide(hidden_scri
 
 // Registers the page's hide rules to run before the next document is drawn.
 static void prepare_rules(int id, const std::wstring& url) {
-    View& v = g_tabs[id];
-    if (!v.web) return;
+    auto found = g_tabs.find(id);
+    if (found == g_tabs.end() || !found->second.web) return;
+    View& v = found->second;
     if (!v.script.empty()) v.web->RemoveScriptToExecuteOnDocumentCreated(v.script.c_str());
     v.script.clear();
     int gen = ++v.gen;
@@ -90,9 +87,40 @@ static void prepare_rules(int id, const std::wstring& url) {
             }).Get());
 }
 
-static void attach_features(int id) {
-    ICoreWebView2* web = g_tabs[id].web.Get();
+// Short message in the sidebar; clicking it opens the Downloads folder.
+static void note(const wchar_t* text) {
+    if (g_ui.web) g_ui.web->ExecuteScript((std::wstring(L"window.lfNote&&lfNote('") + text + L"')").c_str(), nullptr);
+}
+
+static void watch_downloads(ICoreWebView2* web) {
+    ComPtr<ICoreWebView2> base(web);
+    ComPtr<ICoreWebView2_4> web4;
+    if (FAILED(base.As(&web4))) return;
     EventRegistrationToken t;
+    web4->add_DownloadStarting(Callback<ICoreWebView2DownloadStartingEventHandler>(
+        [](ICoreWebView2*, ICoreWebView2DownloadStartingEventArgs* a) -> HRESULT {
+            ComPtr<ICoreWebView2DownloadOperation> op;
+            if (FAILED(a->get_DownloadOperation(&op))) return S_OK;
+            note(L"Downloading\u2026");
+            EventRegistrationToken t;
+            op->add_StateChanged(Callback<ICoreWebView2StateChangedEventHandler>(
+                [](ICoreWebView2DownloadOperation* d, IUnknown*) -> HRESULT {
+                    COREWEBVIEW2_DOWNLOAD_STATE state;
+                    d->get_State(&state);
+                    if (state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED) note(L"Download complete");
+                    if (state == COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED) note(L"Download stopped");
+                    return S_OK;
+                }).Get(), &t);
+            return S_OK;
+        }).Get(), &t);
+}
+
+static void attach_features(int id) {
+    auto found = g_tabs.find(id);
+    if (found == g_tabs.end() || !found->second.web) return;
+    ICoreWebView2* web = found->second.web.Get();
+    EventRegistrationToken t;
+    watch_downloads(web);
     web->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>(
         [id](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* a) -> HRESULT {
             LPWSTR s = nullptr; a->get_Uri(&s);
@@ -108,7 +136,9 @@ static void attach_features(int id) {
             }).Get(), &t);
     web->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>(
         [id](ICoreWebView2* w, ICoreWebView2NavigationCompletedEventArgs*) -> HRESULT {
-            int& y = g_tabs[id].scroll;
+            auto it = g_tabs.find(id);
+            if (it == g_tabs.end()) return S_OK;
+            int& y = it->second.scroll;
             if (y > 0) w->ExecuteScript((L"window.scrollTo(0," + std::to_wstring(y) + L")").c_str(), nullptr);
             y = 0; return S_OK;
         }).Get(), &t);
@@ -147,6 +177,7 @@ static void sleep_tabs(bool now) {
                 View& t = it->second;
                 t.scroll = result ? _wtoi(result) : 0;
                 t.url = source(t.web.Get());
+                t.ctl->get_ZoomFactor(&t.zoom);
                 t.ctl->Close(); t.ctl.Reset(); t.web.Reset();
                 t.script.clear();
                 t.asleep = true;

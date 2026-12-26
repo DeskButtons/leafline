@@ -3,6 +3,7 @@
 :root{--bg:#1d2a22;--card:#2e4034;--ink:#e6efe8}
 .light{--bg:#d5e4d8;--card:#f4f8f4;--ink:#17261d}
 #menu{position:fixed;background:var(--card);box-shadow:0 4px 12px #0006}
+.asleep{opacity:.45;font-style:italic}
 .compact span{display:none}.compact body{padding:6px}.compact nav{flex-direction:column}.compact #a,.compact .tab button+button{display:none}
 .compact button{padding:8px 0;text-align:center}.compact .tab button:first-child{text-align:center;text-overflow:clip;width:44px}
 .compact .tab button:first-child{font-size:14px}
@@ -19,6 +20,7 @@ nav{display:flex;gap:4px}
 <nav><button data-c="back" title="Back">←</button><button data-c="forward" title="Forward">→</button><button data-c="reload" title="Reload">↻</button></nav>
 <input id="a" placeholder="Search or enter address" spellcheck="false">
 <div id="tabs"></div>
+<button data-c="downloads" id="note" hidden></button>
 <button data-c="unsplit" id="unsplit" hidden>× Close split</button>
 <button data-c="new" title="New tab">+<span> New tab</span></button>
 <button data-c="settings" title="Settings (Ctrl+,)">⚙</button>
@@ -40,7 +42,8 @@ let last;
 host.addEventListener('message', ({data}) => {
   tabs.replaceChildren(...data.tabs.map(t => {
     const row = document.createElement('div');
-    row.className = 'tab' + (t.id === data.active ? ' on' : '');
+    row.dataset.id = t.id;
+    row.className = 'tab' + (t.id === data.active ? ' on' : '') + (sleeping.has(t.id) ? ' asleep' : '');
     row.oncontextmenu = e => {
       e.preventDefault(); menu.hidden = false;
       menu.style.left = '8px'; menu.style.top = e.clientY + 'px';
@@ -53,6 +56,15 @@ host.addEventListener('message', ({data}) => {
   const key = cur && cur.id + cur.url;
   if (key !== last) { a.value = cur ? cur.url : ''; last = key; }
 });
+let sleeping = new Set(), noteTimer;
+function lfSleep(ids) {
+  sleeping = new Set(ids);
+  for (const row of tabs.children) row.classList.toggle('asleep', sleeping.has(+row.dataset.id));
+}
+function lfNote(text) {
+  note.textContent = '⬇ ' + text; note.title = text + ' (open Downloads)'; note.hidden = false;
+  clearTimeout(noteTimer); noteTimer = setTimeout(() => note.hidden = true, 8000);
+}
 function lf(light, compact, split) {
   document.documentElement.className = (light ? 'light ' : '') + (compact ? 'compact' : '');
   unsplit.hidden = !split;
