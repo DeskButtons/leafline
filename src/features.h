@@ -5,6 +5,7 @@ static void create(int id);
 
 static const wchar_t* PICKER = LR"js((()=>{
 if(window.__lfStop)return window.__lfStop();
+window.__lfReaderClose&&window.__lfReaderClose();
 const box=document.createElement('div');let el;
 box.style.cssText='position:fixed;pointer-events:none;z-index:2147483647;outline:2px solid #6fcf97;background:#6fcf9733';
 document.documentElement.append(box);
@@ -34,19 +35,34 @@ addEventListener('keydown',key,true);addEventListener('mousedown',block,true);
 })())js";
 
 static const wchar_t* READER = LR"js((()=>{
-if(window.__lfReader){window.__lfReader.remove();delete window.__lfReader;return}
+if(window.__lfReader)return window.__lfReaderClose();
+window.__lfStop&&window.__lfStop();
 const len=e=>[...e.querySelectorAll(':scope>p')].reduce((n,p)=>n+p.innerText.length,0);
 let src=document.querySelector('article')||document.querySelector('main');
 if(!src||src.innerText.length<500)src=[...document.querySelectorAll('div,section')].sort((a,b)=>len(b)-len(a))[0]||document.body;
+const video=/(^|\.)youtube\.com$/.test(location.hostname)&&/^\/(watch|shorts)/.test(location.pathname);
+if(video||[...src.querySelectorAll('p')].reduce((n,p)=>n+p.innerText.trim().length,0)<400){
+ document.getElementById('__lfNone')?.remove();
+ const t=document.createElement('lf-toast');t.id='__lfNone';t.textContent='No article found on this page';
+ t.style.cssText='all:initial!important;position:fixed!important;left:20px!important;bottom:20px!important;z-index:2147483647!important;padding:12px 16px!important;border-radius:8px!important;background:#1d2a22!important;color:#e6efe8!important;font:14px Segoe UI,sans-serif!important';
+ document.documentElement.append(t);setTimeout(()=>t.remove(),3000);return}
 const body=src.cloneNode(true);
 body.querySelectorAll('script,style,iframe,nav,aside,form,button,input,footer,svg').forEach(e=>e.remove());
 body.querySelectorAll('*').forEach(e=>[...e.attributes].forEach(a=>{if(/^(on|style|class)/i.test(a.name))e.removeAttribute(a.name)}));
-const host=document.createElement('div'),root=host.attachShadow({mode:'open'}),css=new CSSStyleSheet();
-css.replaceSync(':host{position:fixed;inset:0;z-index:2147483647;overflow:auto;overscroll-behavior:contain;background:#1d2a22;color:#e6efe8;font:19px/1.7 Georgia,serif;text-align:left}main{max-width:680px;margin:auto;padding:48px 24px}img,video{max-width:100%;height:auto}a{color:#6fcf97}h1,h2,h3{line-height:1.3}pre{overflow:auto}');
+const host=document.createElement('lf-reader'),root=host.attachShadow({mode:'open'}),css=new CSSStyleSheet();
+// Inline !important, because a site's own CSS resets would otherwise override :host and leave it see-through.
+host.style.cssText='all:initial!important;display:block!important;position:fixed!important;inset:0!important;z-index:2147483647!important;overflow:auto!important;overscroll-behavior:contain!important;background:#1d2a22!important;color:#e6efe8!important;font:19px/1.7 Georgia,serif!important';
+css.replaceSync('main{max-width:680px;margin:auto;padding:48px 24px}img,video{max-width:100%;height:auto}a{color:#6fcf97}h1,h2,h3{line-height:1.3}pre{overflow:auto}');
 root.adoptedStyleSheets=[css];
 const page=document.createElement('main'),h=document.createElement('h1');
 h.textContent=document.title;if(!body.querySelector('h1'))page.append(h);
 page.append(body);root.append(page);document.documentElement.append(host);
+const doc=document.documentElement,old=doc.style.overflow,priority=doc.style.getPropertyPriority('overflow');
+doc.style.setProperty('overflow','hidden','important');
+const esc=e=>{if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();window.__lfReaderClose()}};
+window.__lfReaderClose=()=>{host.remove();removeEventListener('keydown',esc,true);
+ doc.style.setProperty('overflow',old,priority);delete window.__lfReader;delete window.__lfReaderClose};
+addEventListener('keydown',esc,true);
 window.__lfReader=host;host.tabIndex=0;host.focus();
 })())js";
 
