@@ -4,6 +4,7 @@
 .light{--bg:#d5e4d8;--card:#f4f8f4;--ink:#17261d}
 #menu{position:fixed;background:var(--card);box-shadow:0 4px 12px #0006}
 .asleep{opacity:.45;font-style:italic}
+.audio button:first-child::before{content:"🔊 "}
 .compact span{display:none}.compact body{padding:6px}.compact nav{flex-direction:column}.compact #a,.compact .tab button+button{display:none}
 .compact button{padding:8px 0;text-align:center}.compact .tab button:first-child{text-align:center;text-overflow:clip;width:44px}
 .compact .tab button:first-child{font-size:14px}
@@ -43,7 +44,7 @@ host.addEventListener('message', ({data}) => {
   tabs.replaceChildren(...data.tabs.map(t => {
     const row = document.createElement('div');
     row.dataset.id = t.id;
-    row.className = 'tab' + (t.id === data.active ? ' on' : '') + (sleeping.has(t.id) ? ' asleep' : '');
+    row.className = 'tab' + (t.id === data.active ? ' on' : '') + (sleeping.has(t.id) ? ' asleep' : '') + (playing.has(t.id) ? ' audio' : '');
     row.oncontextmenu = e => {
       e.preventDefault(); menu.hidden = false;
       menu.style.left = '8px'; menu.style.top = e.clientY + 'px';
@@ -56,14 +57,19 @@ host.addEventListener('message', ({data}) => {
   const key = cur && cur.id + cur.url;
   if (key !== last) { a.value = cur ? cur.url : ''; last = key; }
 });
-let sleeping = new Set(), noteTimer;
+let sleeping = new Set(), playing = new Set(), noteTimer;
+function lfAudio(ids) {
+  playing = new Set(ids);
+  for (const row of tabs.children) row.classList.toggle('audio', playing.has(+row.dataset.id));
+}
 function lfSleep(ids) {
   sleeping = new Set(ids);
   for (const row of tabs.children) row.classList.toggle('asleep', sleeping.has(+row.dataset.id));
 }
-function lfNote(text) {
+function lfNote(text, done) {
   note.textContent = '⬇ ' + text; note.title = text + ' (open Downloads)'; note.hidden = false;
-  clearTimeout(noteTimer); noteTimer = setTimeout(() => note.hidden = true, 8000);
+  clearTimeout(noteTimer);
+  if (done) noteTimer = setTimeout(() => note.hidden = true, 8000);
 }
 function lf(light, compact, split) {
   document.documentElement.className = (light ? 'light ' : '') + (compact ? 'compact' : '');

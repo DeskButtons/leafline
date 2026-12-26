@@ -61,13 +61,17 @@ static void set(const std::string& key, const std::string& value) {
 static void ui_message(const std::wstring& m) {
     if (m == L"settings") toggle_settings();
     else if (m == L"state") settings_state();
-    else if (m == L"ready") { emit(m); sidebar_state(); mark_sleeping(); }
+    else if (m == L"ready") { emit(m); sidebar_state(); mark_sleeping(); mark_audio(); }
     else if (m == L"unsplit") { g_split = 0; layout(); sidebar_state(); }
     else if (m.rfind(L"split ", 0) == 0) split_with(_wtoi(m.c_str() + 6));
+    else if (m == L"history") { if (g_settings.web) g_settings.web->PostWebMessageAsJson(wide(history_json()).c_str()); }
+    else if (m.rfind(L"open ", 0) == 0) emit(L"popup " + m.substr(5));
     else if (m == L"downloads") ShellExecuteW(g_wnd, L"open", L"shell:downloads", nullptr, nullptr, SW_SHOWNORMAL);
     else if (m == L"sleepnow") sleep_tabs(true);
     else if (m == L"default") ShellExecuteW(g_wnd, L"open", L"ms-settings:defaultapps", nullptr, nullptr, SW_SHOWNORMAL);
     else if (m == L"clearcache") {
+        store_clear();
+        emit(L"forget");
         ComPtr<ICoreWebView2_13> web13; ComPtr<ICoreWebView2Profile> profile; ComPtr<ICoreWebView2Profile2> p2;
         if (g_ui.web && SUCCEEDED(g_ui.web.As(&web13)) && SUCCEEDED(web13->get_Profile(&profile)) && SUCCEEDED(profile.As(&p2)))
             p2->ClearBrowsingDataAll(nullptr);
@@ -88,6 +92,7 @@ static void zoom(WPARAM key) {
     else z = 1.0;
     it->second.zoom = z;
     it->second.ctl->put_ZoomFactor(z);
+    zoom_set(utf8(source(it->second.web.Get())).c_str(), z);
 }
 
 static void command(WPARAM key) {

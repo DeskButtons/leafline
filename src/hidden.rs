@@ -47,7 +47,7 @@ fn save(rules: &Rules) {
     let _ = fs::write(file(), format!("{{{}}}", body.join(",\n")));
 }
 
-fn host(url: &str) -> Option<String> {
+pub(crate) fn host(url: &str) -> Option<String> {
     let (scheme, rest) = url.split_once("://")?;
     if scheme != "http" && scheme != "https" { return None; }
     let authority = rest.split(['/', '?', '#']).next()?;

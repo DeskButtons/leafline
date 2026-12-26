@@ -37,6 +37,15 @@ pub fn search_url(q: &str) -> String {
     format!("{base}{q}")
 }
 
+pub fn home_url() -> String {
+    match get("engine").as_str() {
+        "google" => "https://www.google.com/",
+        "brave" => "https://search.brave.com/",
+        "startpage" => "https://www.startpage.com/",
+        _ => "https://duckduckgo.com/",
+    }.into()
+}
+
 unsafe fn text(p: *const c_char) -> String { CStr::from_ptr(p).to_string_lossy().into_owned() }
 
 /// Number for C++: sleep seconds, or 1/0 for compact, blocker and light theme.

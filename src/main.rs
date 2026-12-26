@@ -16,13 +16,12 @@ extern "C" {
 mod blocker;
 mod hidden;
 mod settings;
-
-const HOME: &str = "https://duckduckgo.com/";
+mod store;
 
 struct Tab { id: i32, url: String, title: String }
 
 #[derive(Default)]
-struct State { tabs: Vec<Tab>, active: i32, next: i32 }
+struct State { tabs: Vec<Tab>, active: i32, next: i32, closed: Vec<String> }
 
 thread_local!(static STATE: RefCell<State> = RefCell::new(State::default()));
 
@@ -39,7 +38,7 @@ fn resolve(input: &str) -> String {
     let s = input.trim();
     let lower = s.to_ascii_lowercase();
     if let Some((bang, query)) = s.split_once(' ') {
-        let base = match bang {
+        let base = match bang.to_ascii_lowercase().as_str() {
             "yt" => Some("https://www.youtube.com/results?search_query="),
             "gh" => Some("https://github.com/search?q="),
             "st" => Some("https://store.steampowered.com/search/?term="),
@@ -106,14 +105,16 @@ fn close(id: i32) {
     let next = STATE.with(|s| {
         let mut s = s.borrow_mut();
         let i = s.tabs.iter().position(|t| t.id == id)?;
-        s.tabs.remove(i);
+        let url = s.tabs.remove(i).url;
+        if url.starts_with("http") { s.closed.push(url); }
+        if s.closed.len() > 25 { s.closed.remove(0); }
         if s.tabs.is_empty() { return Some(None); }
         if s.active == id { s.active = s.tabs[i.min(s.tabs.len() - 1)].id; }
         Some(Some(s.active))
     });
     let Some(next) = next else { return };
     unsafe { host_close(id) };
-    match next { Some(a) => unsafe { host_show(a) }, None => open(HOME) }
+    match next { Some(a) => unsafe { host_show(a) }, None => open(&settings::home_url()) }
 }
 
 #[no_mangle]
@@ -127,12 +128,14 @@ pub extern "C" fn core_event(msg: *const c_char) {
             if STATE.with(|s| s.borrow().tabs.is_empty()) {
                 let saved = fs::read_to_string(data_dir().join("session.txt")).unwrap_or_default();
                 for url in saved.lines().filter(|l| l.starts_with("http")) { open(url); }
-                if STATE.with(|s| s.borrow().tabs.is_empty()) { open(HOME); }
+                if STATE.with(|s| s.borrow().tabs.is_empty()) { open(&settings::home_url()); }
             }
         }
-        "new" => { open(HOME); unsafe { host_focus_address() } }
+        "new" => { open(&settings::home_url()); unsafe { host_focus_address() } }
         "popup" if arg.starts_with("http") => open(arg),
         "sel" => select(num),
+        "reopen" => if let Some(url) = STATE.with(|s| s.borrow_mut().closed.pop()) { open(&url) },
+        "forget" => STATE.with(|s| s.borrow_mut().closed.clear()),
         "close" => close(num),
         "closecur" => close(active),
         "focus" => unsafe { host_focus_address() },
@@ -144,7 +147,10 @@ pub extern "C" fn core_event(msg: *const c_char) {
             let (id, value) = arg.split_once(' ').unwrap_or((arg, ""));
             let id: i32 = id.parse().unwrap_or(0);
             STATE.with(|s| if let Some(t) = s.borrow_mut().tabs.iter_mut().find(|t| t.id == id) {
-                if cmd == "url" { t.url = value.into() } else { t.title = value.into() }
+                if cmd == "url" { t.url = value.into() } else {
+                    t.title = value.into();
+                    store::visit(&t.url, value);
+                }
             });
         }
         _ => {}

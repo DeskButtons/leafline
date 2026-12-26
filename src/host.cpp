@@ -14,7 +14,7 @@ extern "C" void core_event(const char* msg);
 extern "C" int should_block(const char* url);  // blocker.rs
 
 struct View { ComPtr<ICoreWebView2Controller> ctl; ComPtr<ICoreWebView2> web; std::wstring url;
-    ULONGLONG seen = 0; bool asleep = false; int scroll = 0; std::wstring script; int gen = 0; double zoom = 1.0; };
+    ULONGLONG seen = 0; bool asleep = false; int scroll = 0; std::wstring script; int gen = 0; double zoom = 1.0; bool audio = false; };
 
 static HWND g_wnd;
 static ComPtr<ICoreWebView2Environment> g_env;
@@ -29,6 +29,10 @@ extern "C" int setting(const char* key);
 extern "C" void setting_set(const char* key, const char* value);
 extern "C" const char* settings_json();
 extern "C" const char* settings_html();
+extern "C" const char* history_json();
+extern "C" double zoom_get(const char* url);
+extern "C" void zoom_set(const char* url, double zoom);
+extern "C" void store_clear();
 
 static std::wstring wide(const char* s) {
     int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, nullptr, 0);
@@ -122,7 +126,7 @@ static void shortcuts(ICoreWebView2Controller* ctl) {
             if ((GetKeyState(VK_SHIFT) & 0x8000) && (key == 'H' || key == 'R')) {
                 a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP + 1, key, 0); return S_OK;
             }
-            const char* cmd = key == 'T' ? "new" : key == 'W' ? "closecur" : key == 'L' ? "focus" : nullptr;
+            const char* cmd = key == 'T' ? (shift ? "reopen" : "new") : key == 'W' ? "closecur" : key == 'L' ? "focus" : nullptr;
             if (cmd) { a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP, 0, (LPARAM)cmd); }
             return S_OK;
         }).Get(), &t);

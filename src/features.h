@@ -88,8 +88,10 @@ static void prepare_rules(int id, const std::wstring& url) {
 }
 
 // Short message in the sidebar; clicking it opens the Downloads folder.
+static int g_downloads = 0;
+
 static void note(const wchar_t* text) {
-    if (g_ui.web) g_ui.web->ExecuteScript((std::wstring(L"window.lfNote&&lfNote('") + text + L"')").c_str(), nullptr);
+    if (g_ui.web) g_ui.web->ExecuteScript((std::wstring(L"window.lfNote&&lfNote('") + text + L"'," + (g_downloads ? L"false" : L"true") + L")").c_str(), nullptr);
 }
 
 static void watch_downloads(ICoreWebView2* web) {
@@ -101,16 +103,53 @@ static void watch_downloads(ICoreWebView2* web) {
         [](ICoreWebView2*, ICoreWebView2DownloadStartingEventArgs* a) -> HRESULT {
             ComPtr<ICoreWebView2DownloadOperation> op;
             if (FAILED(a->get_DownloadOperation(&op))) return S_OK;
+            ++g_downloads;
             note(L"Downloading\u2026");
             EventRegistrationToken t;
             op->add_StateChanged(Callback<ICoreWebView2StateChangedEventHandler>(
                 [](ICoreWebView2DownloadOperation* d, IUnknown*) -> HRESULT {
                     COREWEBVIEW2_DOWNLOAD_STATE state;
                     d->get_State(&state);
+                    if (state != COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS && g_downloads > 0) --g_downloads;
                     if (state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED) note(L"Download complete");
                     if (state == COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED) note(L"Download stopped");
                     return S_OK;
                 }).Get(), &t);
+            return S_OK;
+        }).Get(), &t);
+}
+
+// Sends the IDs of tabs playing sound to the sidebar.
+static void mark_audio() {
+    if (!g_ui.web) return;
+    std::wstring ids;
+    for (auto& [id, v] : g_tabs)
+        if (v.audio) ids += std::to_wstring(id) + L",";
+    g_ui.web->ExecuteScript((L"window.lfAudio&&lfAudio([" + ids + L"])").c_str(), nullptr);
+}
+
+static void watch_audio_and_zoom(int id, ICoreWebView2* web) {
+    EventRegistrationToken t;
+    web->add_SourceChanged(Callback<ICoreWebView2SourceChangedEventHandler>(
+        [id](ICoreWebView2* w, ICoreWebView2SourceChangedEventArgs*) -> HRESULT {
+            auto it = g_tabs.find(id);
+            if (it == g_tabs.end() || !it->second.ctl) return S_OK;
+            it->second.ctl->put_ZoomFactor(zoom_get(utf8(source(w)).c_str()));
+            return S_OK;
+        }).Get(), &t);
+    ComPtr<ICoreWebView2> base(web);
+    ComPtr<ICoreWebView2_8> web8;
+    if (FAILED(base.As(&web8))) return;
+    web8->add_IsDocumentPlayingAudioChanged(Callback<ICoreWebView2IsDocumentPlayingAudioChangedEventHandler>(
+        [id](ICoreWebView2* w, IUnknown*) -> HRESULT {
+            auto it = g_tabs.find(id);
+            ComPtr<ICoreWebView2> from(w);
+            ComPtr<ICoreWebView2_8> w8;
+            BOOL playing = FALSE;
+            if (it == g_tabs.end() || FAILED(from.As(&w8))) return S_OK;
+            w8->get_IsDocumentPlayingAudio(&playing);
+            it->second.audio = playing;
+            mark_audio();
             return S_OK;
         }).Get(), &t);
 }
@@ -121,6 +160,7 @@ static void attach_features(int id) {
     ICoreWebView2* web = found->second.web.Get();
     EventRegistrationToken t;
     watch_downloads(web);
+    watch_audio_and_zoom(id, web);
     web->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>(
         [id](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* a) -> HRESULT {
             LPWSTR s = nullptr; a->get_Uri(&s);
