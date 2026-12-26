@@ -74,6 +74,28 @@ const DOMAINS: &[&str] = &[
     "admanmedia.com", "smartclip.net", "videoamp.com", "samplicio.us", "iperceptions.com",
     "bkrtx.com", "acuityplatform.com", "mookie1.com", "adgrx.com", "ipredictive.com",
     "bttrack.com", "outbrainimg.com", "taboolasyndication.com",
+    // Seen as not blocked on adblock.turtlecute.org
+    "adtago.s3.amazonaws.com", "analyticsengine.s3.amazonaws.com", "analytics.s3.amazonaws.com",
+    "advice-ads.s3.amazonaws.com", "analytics.google.com", "click.googleanalytics.com",
+    "freshmarketer.com", "claritybt.freshmarketer.com", "fwtracks.freshmarketer.com",
+    "stats.wp.com", "app.getsentry.com", "pixel.facebook.com",
+    "analytics.pointdrive.linkedin.com", "log.pinterest.com", "trk.pinterest.com",
+    "events.redditmedia.com", "ads.youtube.com", "ads-api.tiktok.com",
+    "ads-sg.tiktok.com", "analytics-sg.tiktok.com", "business-api.tiktok.com",
+    "log.byteoversea.com", "geo.yahoo.com", "udcm.yahoo.com",
+    "analytics.query.yahoo.com", "partnerads.ysm.yahoo.com", "log.fc.yahoo.com",
+    "adtech.yahooinc.com", "appmetrica.yandex.ru", "adfstat.yandex.ru",
+    "metrika.yandex.ru", "adfox.yandex.ru", "iot-eu-logser.realme.com",
+    "iot-logser.realme.com", "bdapi-ads.realmemobile.com", "bdapi-in-ads.realmemobile.com",
+    "adsfs.oppomobile.com", "adx.ads.oppomobile.com", "ck.ads.oppomobile.com",
+    "data.ads.oppomobile.com", "api.ad.xiaomi.com", "data.mistat.xiaomi.com",
+    "data.mistat.india.xiaomi.com", "data.mistat.rus.xiaomi.com", "sdkconfig.ad.xiaomi.com",
+    "sdkconfig.ad.intl.xiaomi.com", "tracking.rus.miui.com", "metrics.data.hicloud.com",
+    "metrics2.data.hicloud.com", "grs.hicloud.com", "logservice.hicloud.com",
+    "logservice1.hicloud.com", "logbak.hicloud.com", "iadsdk.apple.com",
+    "api-adservices.apple.com", "books-analytics-events.apple.com", "weather-analytics-events.apple.com",
+    "notes-analytics-events.apple.com", "metrics.icloud.com", "metrics.mzstatic.com",
+    "samsungads.com", "smetrics.samsung.com", "analytics-api.samsunghealthcn.com",
 ];
 
 /// (domain, path prefix) for trackers that share a domain with real content.
