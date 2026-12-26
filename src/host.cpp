@@ -39,28 +39,38 @@ static std::string utf8(const std::wstring& w) {
 
 static void emit(const std::wstring& w) { core_event(utf8(w).c_str()); }
 
-// Answers requests to ad and tracker addresses with an empty 403 before they reach the network.
+// Reads one string value from DevTools JSON.
+static std::wstring field(const std::wstring& json, const std::wstring& name) {
+    std::wstring key = L"\"" + name + L"\":\"", out;
+    size_t i = json.find(key);
+    if (i == std::wstring::npos) return out;
+    for (i += key.size(); i < json.size() && json[i] != L'"'; ++i) {
+        if (json[i] == L'\\' && i + 1 < json.size()) ++i;
+        out += json[i];
+    }
+    return out;
+}
+
+// Pauses each request and makes blocked ones fail like a network error, so no reply reaches the page.
 static void block_ads(ICoreWebView2* web) {
-    ComPtr<ICoreWebView2> base(web);
-    ComPtr<ICoreWebView2_22> web22;
-    if (SUCCEEDED(base.As(&web22)))  // also covers cross-site frames and workers
-        web22->AddWebResourceRequestedFilterWithRequestSourceKinds(L"*",
-            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL);
-    else
-        web->AddWebResourceRequestedFilter(L"*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
+    ComPtr<ICoreWebView2DevToolsProtocolEventReceiver> paused;
+    if (FAILED(web->GetDevToolsProtocolEventReceiver(L"Fetch.requestPaused", &paused))) return;
     EventRegistrationToken t;
-    web->add_WebResourceRequested(Callback<ICoreWebView2WebResourceRequestedEventHandler>(
-        [](ICoreWebView2*, ICoreWebView2WebResourceRequestedEventArgs* a) -> HRESULT {
-            ComPtr<ICoreWebView2WebResourceRequest> req;
-            if (FAILED(a->get_Request(&req))) return S_OK;
-            LPWSTR uri = nullptr; req->get_Uri(&uri);
-            if (uri && should_block(utf8(uri).c_str())) {
-                ComPtr<ICoreWebView2WebResourceResponse> res;
-                if (SUCCEEDED(g_env->CreateWebResourceResponse(nullptr, 403, L"Blocked", L"", &res)))
-                    a->put_Response(res.Get());
-            }
-            CoTaskMemFree(uri); return S_OK;
+    paused->add_DevToolsProtocolEventReceived(Callback<ICoreWebView2DevToolsProtocolEventReceivedEventHandler>(
+        [](ICoreWebView2* w, ICoreWebView2DevToolsProtocolEventReceivedEventArgs* a) -> HRESULT {
+            LPWSTR raw = nullptr;
+            if (FAILED(a->get_ParameterObjectAsJson(&raw)) || !raw) return S_OK;
+            std::wstring json = raw;
+            CoTaskMemFree(raw);
+            std::wstring params = L"{\"requestId\":\"" + field(json, L"requestId") + L"\"";
+            if (should_block(utf8(field(json, L"url")).c_str()))
+                w->CallDevToolsProtocolMethod(L"Fetch.failRequest",
+                    (params + L",\"errorReason\":\"BlockedByClient\"}").c_str(), nullptr);
+            else
+                w->CallDevToolsProtocolMethod(L"Fetch.continueRequest", (params + L"}").c_str(), nullptr);
+            return S_OK;
         }).Get(), &t);
+    web->CallDevToolsProtocolMethod(L"Fetch.enable", L"{}", nullptr);
 }
 
 static void layout() {
