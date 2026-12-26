@@ -12,7 +12,7 @@ fn main() {
         .compile("host");
     println!("cargo:rustc-link-search=native={}", sdk.join("x64").display());
     println!("cargo:rustc-link-lib=static=WebView2LoaderStatic");
-    for lib in ["user32", "ole32", "shell32", "advapi32", "version", "shlwapi"] {
+    for lib in ["user32", "ole32", "shell32", "advapi32", "version", "shlwapi", "gdi32"] {
         println!("cargo:rustc-link-lib={lib}");
     }
     println!("cargo:rerun-if-changed=src/host.cpp");
