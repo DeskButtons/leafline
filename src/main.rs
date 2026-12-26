@@ -15,6 +15,7 @@ extern "C" {
 
 mod blocker;
 mod hidden;
+mod settings;
 const HOME: &str = "https://duckduckgo.com/";
 
 struct Tab { id: i32, url: String, title: String }
@@ -45,7 +46,7 @@ fn resolve(input: &str) -> String {
         b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
         _ => format!("%{b:02X}"),
     }).collect();
-    format!("{HOME}?q={q}")
+    settings::search_url(&q)
 }
 
 fn json_str(s: &str) -> String {
