@@ -1,8 +1,8 @@
 //! %APPDATA%\Leafline\settings.json and the data behind the Settings view.
 use std::{cell::RefCell, collections::BTreeMap, ffi::{c_char, CStr, CString}, fs, path::PathBuf};
 
-const DEFAULTS: [(&str, &str); 5] =
-    [("engine", "duckduckgo"), ("theme", "dark"), ("sleep", "300"), ("compact", "0"), ("blocker", "1")];
+const DEFAULTS: [(&str, &str); 6] =
+    [("engine", "duckduckgo"), ("theme", "dark"), ("sleep", "300"), ("compact", "0"), ("blocker", "1"), ("awake", "")];
 
 fn file() -> PathBuf {
     PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("Leafline").join("settings.json")
@@ -56,11 +56,20 @@ pub extern "C" fn setting(key: *const c_char) -> i32 {
     get(&key).parse().unwrap_or(0)
 }
 
+/// 1 if the page's domain, or a parent of it, is on the keep-awake list.
+#[no_mangle]
+pub extern "C" fn keep_awake(url: *const c_char) -> i32 {
+    let Some(host) = crate::hidden::host(&unsafe { text(url) }) else { return 0 };
+    get("awake").split_whitespace()
+        .any(|d| host.strip_suffix(d).is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))) as i32
+}
+
 #[no_mangle]
 pub extern "C" fn setting_set(key: *const c_char, value: *const c_char) {
     let (key, value) = unsafe { (text(key), text(value)) };
     if key == "clear" { crate::hidden::clear(&value); return; }
-    let safe = value.bytes().all(|b| b.is_ascii_alphanumeric());
+    let list = key == "awake";  // space-separated domains
+    let safe = value.bytes().all(|b| b.is_ascii_alphanumeric() || (list && matches!(b, b'.' | b'-' | b' ')));
     if !safe || !DEFAULTS.iter().any(|d| d.0 == key) { return; }
     SET.with(|s| s.borrow_mut().insert(key, value));
     let _ = fs::write(file(), format!("{{{}}}", body()));

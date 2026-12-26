@@ -197,8 +197,31 @@ static void mark_icons() {
     g_ui.web->ExecuteScript((js + L"})").c_str(), nullptr);
 }
 
+static void mark_loading() {
+    if (!g_ui.web) return;
+    std::wstring ids;
+    for (auto& [id, v] : g_tabs)
+        if (v.loading) ids += std::to_wstring(id) + L",";
+    g_ui.web->ExecuteScript((L"window.lfLoad&&lfLoad([" + ids + L"])").c_str(), nullptr);
+}
+
+static void set_loading(int id, bool loading) {
+    auto it = g_tabs.find(id);
+    if (it == g_tabs.end()) return;
+    it->second.loading = loading;
+    mark_loading();
+}
+
 static void watch_chrome(int id, ICoreWebView2* web) {
     EventRegistrationToken t;
+    web->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>(
+        [id](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs*) -> HRESULT {
+            set_loading(id, true); return S_OK;
+        }).Get(), &t);
+    web->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>(
+        [id](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs*) -> HRESULT {
+            set_loading(id, false); return S_OK;
+        }).Get(), &t);
     web->add_HistoryChanged(Callback<ICoreWebView2HistoryChangedEventHandler>(
         [](ICoreWebView2*, IUnknown*) -> HRESULT { nav_state(); return S_OK; }).Get(), &t);
     ComPtr<ICoreWebView2> base(web);
@@ -216,6 +239,28 @@ static void watch_chrome(int id, ICoreWebView2* web) {
             mark_icons();
             return S_OK;
         }).Get(), &t);
+}
+
+// Saves what is visible in the active tab as a PNG in Downloads.
+static void screenshot() {
+    auto it = g_tabs.find(g_active);
+    if (it == g_tabs.end() || !it->second.web) return;
+    PWSTR folder = nullptr;
+    if (FAILED(SHGetKnownFolderPath(FOLDERID_Downloads, 0, nullptr, &folder))) { CoTaskMemFree(folder); return; }
+    SYSTEMTIME now; GetLocalTime(&now);
+    wchar_t name[64];
+    swprintf_s(name, L"\\Leafline-%04d%02d%02d-%02d%02d%02d-%03d.png", now.wYear, now.wMonth, now.wDay,
+        now.wHour, now.wMinute, now.wSecond, now.wMilliseconds);
+    std::wstring path = std::wstring(folder) + name;
+    CoTaskMemFree(folder);
+    ComPtr<IStream> file;
+    if (FAILED(SHCreateStreamOnFileEx(path.c_str(), STGM_CREATE | STGM_WRITE, FILE_ATTRIBUTE_NORMAL, TRUE, nullptr, &file))) {
+        note(L"Screenshot failed"); return;
+    }
+    it->second.web->CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, file.Get(),
+        Callback<ICoreWebView2CapturePreviewCompletedHandler>([file](HRESULT hr) -> HRESULT {
+            note(SUCCEEDED(hr) ? L"Screenshot saved" : L"Screenshot failed"); return S_OK;
+        }).Get());
 }
 
 static void attach_features(int id) {
@@ -273,7 +318,7 @@ static void sleep_tabs(bool now) {
         ComPtr<ICoreWebView2_8> web8;
         BOOL audio = FALSE;
         if (SUCCEEDED(v.web.As(&web8))) web8->get_IsDocumentPlayingAudio(&audio);
-        if (audio) continue;
+        if (audio || keep_awake(utf8(source(v.web.Get())).c_str())) continue;
         ULONGLONG seen = v.seen;
         v.web->ExecuteScript(L"Math.round(window.scrollY)", Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
             [id, seen](HRESULT, LPCWSTR result) -> HRESULT {
@@ -286,6 +331,7 @@ static void sleep_tabs(bool now) {
                 t.ctl->Close(); t.ctl.Reset(); t.web.Reset();
                 t.script.clear();
                 t.asleep = true;
+                t.loading = false;
                 mark_sleeping();
                 return S_OK;
             }).Get());

@@ -19,16 +19,24 @@ const row=(label,control)=>el('p',{},label,control||'');
 const button=(text,msg,ask)=>el('button',{textContent:text,onclick:()=>{if(!ask||confirm(ask))send(msg)}});
 const select=(key,opts)=>{const e=el('select',{onchange:()=>send('set '+key+' '+e.value)},...opts.map(([v,t])=>new Option(t,v)));e.value=s[key];return e};
 const toggle=key=>{const e=el('input',{type:'checkbox',checked:s[key]==='1',onchange:()=>send('set '+key+' '+(e.checked?1:0))});return e};
+function awake(){
+  const list=(s.awake||'').split(' ').filter(Boolean),save=l=>send('set awake '+l.join(' '));
+  const box=el('input',{type:'text',placeholder:'music.youtube.com',style:'width:220px'});
+  const add=()=>{let d='';try{d=new URL('https://'+box.value.trim().replace(/^https?:\/\//,'')).hostname.replace(/^www\./,'')}catch{}if(d&&!list.includes(d))save([...list,d])};
+  box.onkeydown=e=>{if(e.key==='Enter')add()};
+  return[el('h3',{textContent:'Never sleep these sites'}),row(box,el('button',{textContent:'Add',onclick:add})),
+    ...list.map(d=>row(d,el('button',{textContent:'Remove',onclick:()=>save(list.filter(x=>x!==d))})))];
+}
 function draw(){
   document.documentElement.className=s.theme;
   nav.replaceChildren(...tabs.map((t,i)=>el('button',{textContent:t,className:i===tab?'on':'',onclick:()=>{tab=i;if(i===5)send('history');draw()}})),button('× Close','settings'));
   const pages=[
     ()=>[row('Search engine',select('engine',[['duckduckgo','DuckDuckGo'],['google','Google'],['brave','Brave Search'],['startpage','Startpage']])),row('Default browser',button('Set as Default Browser','default'))],
     ()=>[row('Theme',select('theme',[['dark','Dark'],['light','Light']])),row('Compact sidebar (Ctrl+S)',toggle('compact'))],
-    ()=>[row('Sleep inactive tabs after',select('sleep',[['60','1 min'],['300','5 min'],['900','15 min'],['0','Never']])),row('Free memory',button('Sleep Inactive Tabs Now','sleepnow'))],
+    ()=>[row('Sleep inactive tabs after',select('sleep',[['60','1 min'],['300','5 min'],['900','15 min'],['0','Never']])),row('Free memory',button('Sleep Inactive Tabs Now','sleepnow')),...awake()],
     ()=>[row('Block ads and trackers',toggle('blocker')),row('Cookies, cache, site data and history',button('Clear Session & Cache','clearcache','This signs you out and deletes history and zoom levels. Continue?')),
       el('h3',{textContent:'Sites with hidden elements'}),...(s.hidden.length?s.hidden.map(d=>row(d,button('Clear Rules','set clear '+d))):[row('None yet')])],
-    ()=>[['Ctrl+T','New tab'],['Ctrl+Shift+T','Reopen closed tab'],['Ctrl+W','Close tab'],['Ctrl+L','Address bar'],['Ctrl+S','Compact sidebar'],['Ctrl+Alt+N','Split view'],['Ctrl+Shift+H','Hide element'],['Ctrl+Shift+R','Reader mode'],['Ctrl+,','Settings'],['Ctrl + / - / 0','Zoom']].map(([k,t])=>row(t,el('kbd',{textContent:k}))),
+    ()=>[['Ctrl+T','New tab'],['Ctrl+Shift+T','Reopen closed tab'],['Ctrl+W','Close tab'],['Ctrl+L','Address bar'],['Ctrl+S','Compact sidebar'],['Ctrl+Alt+N','Split view'],['Ctrl+Shift+H','Hide element'],['Ctrl+Shift+R','Reader mode'],['Ctrl+,','Settings'],['Ctrl+F','Find on page'],['Ctrl+Shift+S','Screenshot'],['Ctrl + / - / 0','Zoom']].map(([k,t])=>row(t,el('kbd',{textContent:k}))),
     ()=>{const list=el('div',{}),boxes=()=>[...list.querySelectorAll('input')],
       all=el('input',{type:'checkbox',onchange:()=>boxes().forEach(b=>b.checked=all.checked)}),
       show=()=>{all.checked=false;list.replaceChildren(...past.filter(([u,t])=>(u+' '+t).toLowerCase().includes(find.toLowerCase())).slice(0,200).map(([u,t])=>row(el('label',{style:'flex:1;min-width:0;overflow-wrap:anywhere'},el('input',{type:'checkbox',value:u+'\t'+t}),' ',el('span',{textContent:t||u,title:u})),button('Open','open '+u))))};

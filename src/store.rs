@@ -68,6 +68,24 @@ pub extern "C" fn history_clear() {
     let _ = fs::remove_file(path("history.txt"));
 }
 
+/// The 10 latest different pages as "url<tab>title" lines, for the Back button menu.
+#[no_mangle]
+pub extern "C" fn history_recent() -> *const c_char {
+    let text = HISTORY.with(|h| {
+        let (h, mut seen, mut out) = (h.borrow(), Vec::new(), String::new());
+        for line in h.iter().rev() {
+            let url = line.split('\t').next().unwrap_or("");
+            if seen.contains(&url) { continue; }
+            seen.push(url);
+            out.push_str(line);
+            out.push('\n');
+            if seen.len() == 10 { break; }
+        }
+        out
+    });
+    OUT.with(|o| { *o.borrow_mut() = CString::new(text).unwrap_or_default(); o.borrow().as_ptr() })
+}
+
 #[no_mangle]
 pub extern "C" fn zoom_get(url: *const c_char) -> f64 {
     let Some(domain) = host(&unsafe { text(url) }) else { return 1.0 };

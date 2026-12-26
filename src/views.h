@@ -64,15 +64,40 @@ static void set(const std::string& key, const std::string& value) {
 }
 
 // Messages from the sidebar and Settings only. Anything unknown goes to Rust.
+// Native popup, so it isn't clipped by a narrow sidebar.
+static void back_menu() {
+    std::wstring text = wide(history_recent());
+    std::vector<std::wstring> urls;
+    HMENU menu = CreatePopupMenu();
+    for (size_t start = 0, end; (end = text.find(L'\n', start)) != std::wstring::npos; start = end + 1) {
+        std::wstring line = text.substr(start, end - start);
+        size_t tab = line.find(L'\t');
+        urls.push_back(line.substr(0, tab));
+        std::wstring label = tab == std::wstring::npos || tab + 1 == line.size() ? urls.back() : line.substr(tab + 1);
+        if (label.size() > 60) label = label.substr(0, 57) + L"...";
+        for (size_t i = 0; (i = label.find(L'&', i)) != std::wstring::npos; i += 2) label.insert(i, 1, L'&');
+        AppendMenuW(menu, MF_STRING, urls.size(), label.c_str());
+    }
+    POINT p; GetCursorPos(&p);
+    int pick = urls.empty() ? 0 : TrackPopupMenu(menu, TPM_RETURNCMD, p.x, p.y, 0, g_wnd, nullptr);
+    DestroyMenu(menu);
+    if (pick) emit(L"go " + urls[pick - 1]);
+}
+
 static void ui_message(const std::wstring& m) {
     if (m == L"settings") toggle_settings();
     else if (m == L"state") settings_state();
-    else if (m == L"ready") { emit(m); sidebar_state(); mark_sleeping(); mark_audio(); mark_icons(); }
+    else if (m == L"ready") { emit(m); sidebar_state(); mark_sleeping(); mark_audio(); mark_icons(); mark_loading(); }
     else if (m == L"unsplit") { g_split = 0; layout(); sidebar_state(); }
     else if (m.rfind(L"split ", 0) == 0) split_with(_wtoi(m.c_str() + 6));
     else if (m == L"winmin") ShowWindow(g_wnd, SW_MINIMIZE);
     else if (m == L"winmax") ShowWindow(g_wnd, IsZoomed(g_wnd) ? SW_RESTORE : SW_MAXIMIZE);
     else if (m == L"winclose") PostMessageW(g_wnd, WM_CLOSE, 0, 0);
+    else if (m == L"recent") PostMessageW(g_wnd, WM_APP + 2, 0, 0);  // no menu loop inside a WebView event
+    else if (m == L"stop") {
+        auto it = g_tabs.find(g_active);
+        if (it != g_tabs.end() && it->second.web) it->second.web->Stop();
+    }
     else if (m == L"history") history_state();
     else if (m.rfind(L"history_del ", 0) == 0) { history_del(utf8(m.substr(12)).c_str()); history_state(); }
     else if (m == L"history_clear") { history_clear(); history_state(); }
@@ -109,6 +134,7 @@ static void zoom(WPARAM key) {
 static void command(WPARAM key) {
     if (key == 'H' || key == 'R') { if (!g_show_settings) page_tool(key); }
     else if (key == VK_OEM_PLUS || key == VK_ADD || key == VK_OEM_MINUS || key == VK_SUBTRACT || key == '0' || key == VK_NUMPAD0) zoom(key);
+    else if (key == 'P') screenshot();
     else if (key == 'S') set("compact", setting("compact") ? "0" : "1");
     else if (key == VK_OEM_COMMA) toggle_settings();
     else if (key == 'N') { if (g_split) ui_message(L"unsplit"); else split_with(g_active); }

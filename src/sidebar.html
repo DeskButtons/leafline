@@ -27,6 +27,9 @@ nav button:disabled{opacity:.35;background:none}
 .compact header{flex-direction:column;align-items:center}.compact nav{align-items:center}
 .compact .tab button:first-child{font-size:0;height:34px}.compact .ico{display:inline;font-size:14px;font-weight:600}
 .compact .audio button:first-child::before{font-size:9px}
+.spin{display:none;width:11px;height:11px;margin-right:6px;vertical-align:-1px;border:2px solid;border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading .spin{display:inline-block}.compact .loading .spin{margin:0}.compact .loading .ico{display:none}
 </style>
 <header><button data-c="winmin" title="Minimize">–</button><button data-c="winmax" title="Maximize or restore">□</button><button data-c="winclose" id="x" title="Close">×</button></header>
 <nav><button data-c="back" title="Back">←</button><button data-c="forward" title="Forward">→</button><button data-c="reload" title="Reload">↻</button></nav>
@@ -68,11 +71,16 @@ host.addEventListener('message', ({data}) => {
     ico.dataset.letter = ico.textContent = (domain[0] || '•').toUpperCase();
     setIcon(ico, icons[t.id]);
     main.append(ico);
+    const spin = document.createElement('span');
+    spin.className = 'spin';
+    main.prepend(spin);
+    row.classList.toggle('loading', loading.has(t.id));
     row.append(main, button('×', 'close ' + t.id));
     return row;
   }));
   const cur = data.tabs.find(t => t.id === data.active);
   const key = cur && cur.id + cur.url;
+  syncStop();
   if (key !== last) { a.value = cur ? cur.url : ''; last = key; }
 });
 let sleeping = new Set(), playing = new Set(), noteTimer;
@@ -89,7 +97,25 @@ function lfNote(text, done) {
   clearTimeout(noteTimer);
   if (done) noteTimer = setTimeout(() => note.hidden = true, 8000);
 }
-let icons = {};
+let icons = {}, loading = new Set();
+function syncStop() {
+  const b = document.querySelector('nav button:last-child'), row = tabs.querySelector('.on');
+  const busy = !!row && loading.has(+row.dataset.id);
+  b.dataset.c = busy ? 'stop' : 'reload';
+  b.textContent = busy ? '×' : '↻';
+  b.title = busy ? 'Stop' : 'Reload';
+}
+function lfLoad(ids) {
+  loading = new Set(ids);
+  for (const row of tabs.children) row.classList.toggle('loading', loading.has(+row.dataset.id));
+  syncStop();
+}
+const back = document.querySelector('[data-c=back]');
+let hold, held;
+back.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); if (!held) send('recent'); };
+back.onpointerdown = e => { held = false; if (e.button === 0) hold = setTimeout(() => { held = true; send('recent'); }, 500); };
+back.onpointerup = back.onpointerleave = () => clearTimeout(hold);
+back.onclick = () => { if (!held) send('back'); };
 function setIcon(ico, src) {
   ico.textContent = ico.dataset.letter;  // stays if there is no icon or it fails to load
   if (!src) return;
