@@ -14,6 +14,7 @@ extern "C" {
 }
 
 mod blocker;
+mod hidden;
 const HOME: &str = "https://duckduckgo.com/";
 
 struct Tab { id: i32, url: String, title: String }
