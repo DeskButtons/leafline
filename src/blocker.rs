@@ -1,18 +1,79 @@
 //! Small ad and tracker filter. A listed domain also covers all of its subdomains.
 use std::collections::HashSet;
 use std::ffi::{c_char, CStr};
-use std::{env, fs, path::PathBuf, sync::OnceLock};
+use std::sync::OnceLock;
 
 const DOMAINS: &[&str] = &[
-    "doubleclick.net", "googlesyndication.com", "googleadservices.com", "google-analytics.com",
-    "googletagmanager.com", "googletagservices.com", "adservice.google.com", "amazon-adsystem.com",
-    "adnxs.com", "adsrvr.org", "rubiconproject.com", "pubmatic.com", "openx.net", "criteo.com",
-    "criteo.net", "casalemedia.com", "taboola.com", "outbrain.com", "scorecardresearch.com",
-    "quantserve.com", "hotjar.com", "mixpanel.com", "segment.io", "fullstory.com", "clarity.ms",
-    "moatads.com", "adform.net", "smartadserver.com", "sharethrough.com", "3lift.com",
-    "bidswitch.net", "media.net", "zedo.com", "popads.net", "propellerads.com", "adsterra.com",
-    "exoclick.com", "mgid.com", "revcontent.com", "bat.bing.com", "connect.facebook.net",
-    "analytics.tiktok.com", "ads-twitter.com", "ads.linkedin.com", "mc.yandex.ru",
+    "doubleclick.net", "googlesyndication.com", "googleadservices.com", "google-analytics.com", "googletagmanager.com",
+    "googletagservices.com", "adservice.google.com", "2mdn.net", "app-measurement.com", "admob.com",
+    "invitemedia.com", "amazon-adsystem.com", "adnxs.com", "adsrvr.org", "rubiconproject.com",
+    "pubmatic.com", "openx.net", "criteo.com", "criteo.net", "casalemedia.com",
+    "taboola.com", "outbrain.com", "bidswitch.net", "3lift.com", "sharethrough.com",
+    "smartadserver.com", "adform.net", "media.net", "zedo.com", "mgid.com",
+    "revcontent.com", "zergnet.com", "content.ad", "adblade.com", "nativo.com",
+    "postrelease.com", "triplelift.com", "indexww.com", "indexexchange.com", "contextweb.com",
+    "pulsepoint.com", "lijit.com", "sovrn.com", "sonobi.com", "gumgum.com",
+    "yieldmo.com", "teads.tv", "unrulymedia.com", "spotxchange.com", "spotx.tv",
+    "springserve.com", "tremorhub.com", "stickyadstv.com", "freewheel.tv", "fwmrm.net",
+    "innovid.com", "serving-sys.com", "sizmek.com", "flashtalking.com", "adsafeprotected.com",
+    "doubleverify.com", "moatads.com", "moatpixel.com", "adlightning.com", "confiant-integrations.net",
+    "yieldlab.net", "yieldlove.com", "improvedigital.com", "360yield.com", "emxdgt.com",
+    "rhythmone.com", "1rx.io", "advertising.com", "adtechus.com", "adtech.de",
+    "atwola.com", "mathtag.com", "mediamath.com", "turn.com", "bidr.io",
+    "rlcdn.com", "bluekai.com", "exelator.com", "eyeota.net", "crwdcntrl.net",
+    "lotame.com", "demdex.net", "everesttech.net", "omtrdc.net", "2o7.net",
+    "adobedtm.com", "krxd.net", "agkn.com", "tapad.com", "adsymptotic.com",
+    "liadm.com", "liveintent.com", "id5-sync.com", "pippio.com", "rfihub.com",
+    "rfihub.net", "w55c.net", "simpli.fi", "stackadapt.com", "adroll.com",
+    "perfectaudience.com", "steelhousemedia.com", "adsrvmedia.net", "dotomi.com", "conversantmedia.com",
+    "mediaplex.com", "fastclick.net", "valueclick.net", "emetriq.de", "adition.com",
+    "adscale.de", "ligatus.com", "plista.com", "districtm.io", "gammaplatform.com",
+    "smaato.net", "inmobi.com", "applovin.com", "applvn.com", "unityads.unity3d.com",
+    "vungle.com", "chartboost.com", "adcolony.com", "ironsrc.com", "supersonicads.com",
+    "mopub.com", "startappservice.com", "mintegral.com", "pangleglobal.com", "fyber.com",
+    "inner-active.mobi", "tapjoy.com", "ogury.com", "adnuntius.com", "seedtag.com",
+    "connatix.com", "primis.tech", "aniview.com", "vidazoo.com", "minutemedia-prebid.com",
+    "ads.yahoo.com", "analytics.yahoo.com", "gemini.yahoo.com", "ads.linkedin.com", "snap.licdn.com",
+    "ads-twitter.com", "analytics.twitter.com", "ads-api.twitter.com", "connect.facebook.net", "an.facebook.com",
+    "analytics.tiktok.com", "ads.tiktok.com", "ct.pinterest.com", "ads.pinterest.com", "tr.snapchat.com",
+    "sc-static.net", "alb.reddit.com", "events.reddit.com", "bat.bing.com", "ads.microsoft.com",
+    "c.bing.com", "mc.yandex.ru", "an.yandex.ru", "adfox.ru", "yandexadexchange.net",
+    "top-fwz1.mail.ru", "ad.mail.ru", "adriver.ru", "counter.yadro.ru", "popads.net",
+    "popcash.net", "propellerads.com", "propellerclick.com", "onclickads.net", "onclicka.com",
+    "adsterra.com", "exoclick.com", "exosrv.com", "juicyads.com", "trafficjunky.net",
+    "trafficfactory.biz", "hilltopads.net", "clickadu.com", "adcash.com", "admaven.com",
+    "ad-maven.com", "popunder.net", "poptm.com", "richpush.co", "pushwoosh.com",
+    "pushcrew.com", "pushengage.com", "monetag.com", "galaksion.com", "evadav.com",
+    "clickaine.com", "tsyndicate.com", "trafficstars.com", "plugrush.com", "ero-advertising.com",
+    "revenuehits.com", "yllix.com", "bidvertiser.com", "infolinks.com", "chitika.com",
+    "adbuff.com", "a-ads.com", "coinzilla.io", "adhese.com", "buysellads.com",
+    "buysellads.net", "carbonads.net", "carbonads.com", "scorecardresearch.com", "quantserve.com",
+    "quantcount.com", "comscore.com", "imrworldwide.com", "chartbeat.com", "chartbeat.net",
+    "parsely.com", "hotjar.com", "hotjar.io", "mouseflow.com", "crazyegg.com",
+    "fullstory.com", "clarity.ms", "luckyorange.com", "luckyorange.net", "inspectlet.com",
+    "smartlook.com", "logrocket.com", "lr-ingest.io", "contentsquare.net", "clicktale.net",
+    "sessioncam.com", "decibelinsight.net", "quantummetric.com", "glassboxdigital.io", "mixpanel.com",
+    "mxpnl.com", "segment.io", "segment.com", "amplitude.com", "heapanalytics.com",
+    "heap.io", "kissmetrics.com", "woopra.com", "statcounter.com", "histats.com",
+    "clicky.com", "getclicky.com", "matomo.cloud", "plausible.io", "gosquared.com",
+    "mktoresp.com", "marketo.net", "pardot.com", "hs-analytics.net", "hs-banner.com",
+    "hsadspixel.net", "omappapi.com", "optimizely.com", "visualwebsiteoptimizer.com", "abtasty.com",
+    "kameleoon.eu", "branch.io", "adjust.com", "appsflyer.com", "kochava.com",
+    "singular.net", "flurry.com", "braze.com", "appboy.com", "onesignal.com",
+    "klaviyo.com", "sail-horizon.com", "bounceexchange.com", "bouncex.net", "newrelic.com",
+    "nr-data.net", "bugsnag.com", "sentry-cdn.com", "datadoghq-browser-agent.com", "browser-intake-datadoghq.com",
+    "go-mpulse.net", "speedcurve.com", "pingdom.net", "trackjs.com", "tealiumiq.com",
+    "tiqcdn.com", "ensighten.com", "permutive.com", "permutive.app", "cxense.com",
+    "tinypass.com", "mediavoice.com", "skimresources.com", "skimlinks.com", "viglink.com",
+    "awin1.com", "dwin1.com", "shareasale.com", "anrdoezrs.net", "dpbolvw.net",
+    "jdoqocy.com", "tkqlhce.com", "kqzyfj.com", "linksynergy.com", "impactradius-event.com",
+    "pjtra.com", "pntra.com", "zanox.com", "tradedoubler.com", "addthis.com",
+    "sharethis.com", "po.st", "perfops.io", "adkernel.com", "admixer.net",
+    "adtelligent.com", "bidmachine.io", "e-planning.net", "nexac.com", "owneriq.net",
+    "semasio.net", "weborama.fr", "zemanta.com", "dianomi.com", "marfeel.com",
+    "admanmedia.com", "smartclip.net", "videoamp.com", "samplicio.us", "iperceptions.com",
+    "bkrtx.com", "acuityplatform.com", "mookie1.com", "adgrx.com", "ipredictive.com",
+    "bttrack.com", "outbrainimg.com", "taboolasyndication.com",
 ];
 
 /// (domain, path prefix) for trackers that share a domain with real content.
@@ -27,37 +88,9 @@ fn within(host: &str, domain: &str) -> bool {
     host.strip_suffix(domain).is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
 }
 
-/// Reads the domain from one adblock.txt line. Unsupported rules give None.
-fn parse_line(line: &str) -> Option<String> {
-    let line = line.trim_start_matches('\u{feff}').trim();
-    if line.starts_with('!') { return None; }
-    let mut rule = line.split('#').next().unwrap_or("").trim();
-    for prefix in ["0.0.0.0", "127.0.0.1"] {
-        if let Some(rest) = rule.strip_prefix(prefix) {
-            if rest.starts_with(char::is_whitespace) { rule = rest.trim_start(); }
-        }
-    }
-    let rule = rule.strip_prefix("||").unwrap_or(rule);
-    let rule = rule.strip_suffix('^').unwrap_or(rule);
-    let domain = rule.strip_prefix("*.").unwrap_or(rule);
-    let valid = domain.contains('.')
-        && domain.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
-        && domain.parse::<std::net::Ipv4Addr>().is_err();
-    valid.then(|| domain.to_ascii_lowercase())
-}
-
-/// Built once: every built-in domain first, then adblock.txt (next to the .exe, else %APPDATA%\Leafline).
-fn domains() -> &'static HashSet<String> {
-    static LIST: OnceLock<HashSet<String>> = OnceLock::new();
-    LIST.get_or_init(|| {
-        let mut set: HashSet<String> = DOMAINS.iter().map(|d| d.to_string()).collect();
-        let beside = env::current_exe().ok().and_then(|p| Some(p.parent()?.join("adblock.txt")));
-        let appdata = env::var_os("APPDATA").map(|p| PathBuf::from(p).join("Leafline").join("adblock.txt"));
-        if let Some(bytes) = [beside, appdata].into_iter().flatten().find_map(|p| fs::read(p).ok()) {
-            set.extend(String::from_utf8_lossy(&bytes).lines().filter_map(parse_line));
-        }
-        set
-    })
+fn domains() -> &'static HashSet<&'static str> {
+    static LIST: OnceLock<HashSet<&'static str>> = OnceLock::new();
+    LIST.get_or_init(|| DOMAINS.iter().copied().collect())
 }
 
 /// True if the host or any parent domain is listed (ad.doubleclick.net matches doubleclick.net).
