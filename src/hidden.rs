@@ -85,3 +85,12 @@ pub extern "C" fn hidden_change(url: *const c_char, selector: *const c_char, add
         save(&r);
     });
 }
+
+/// Domains with rules, as JSON strings for the Settings view.
+pub fn domains() -> String {
+    RULES.with(|r| r.borrow().iter().filter(|(_, l)| !l.is_empty()).map(|(d, _)| quote(d)).collect::<Vec<_>>().join(","))
+}
+
+pub fn clear(domain: &str) {
+    RULES.with(|r| { let mut r = r.borrow_mut(); if r.remove(domain).is_some() { save(&r) } });
+}

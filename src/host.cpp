@@ -4,6 +4,7 @@
 #include <wrl.h>
 #include <map>
 #include <string>
+#include <shellapi.h>
 #include "WebView2.h"
 
 using Microsoft::WRL::Callback;
@@ -21,6 +22,13 @@ static View g_ui;
 static std::map<int, View> g_tabs;
 static int g_active = 0;
 static std::wstring g_html;
+static View g_settings;
+static int g_split = 0;
+static bool g_show_settings = false, g_settings_loading = false;
+extern "C" int setting(const char* key);
+extern "C" void setting_set(const char* key, const char* value);
+extern "C" const char* settings_json();
+extern "C" const char* settings_html();
 
 static std::wstring wide(const char* s) {
     int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, nullptr, 0);
@@ -64,7 +72,7 @@ static void block_ads(ICoreWebView2* web) {
             std::wstring json = raw;
             CoTaskMemFree(raw);
             std::wstring params = L"{\"requestId\":\"" + field(json, L"requestId") + L"\"";
-            if (should_block(utf8(field(json, L"url")).c_str()))
+            if (setting("blocker") && should_block(utf8(field(json, L"url")).c_str()))
                 w->CallDevToolsProtocolMethod(L"Fetch.failRequest",
                     (params + L",\"errorReason\":\"BlockedByClient\"}").c_str(), nullptr);
             else
@@ -76,12 +84,18 @@ static void block_ads(ICoreWebView2* web) {
 
 static void layout() {
     RECT r; GetClientRect(g_wnd, &r);
-    LONG side = MulDiv(240, GetDpiForWindow(g_wnd), 96);
+    UINT dpi = GetDpiForWindow(g_wnd);
+    LONG side = MulDiv(setting("compact") ? 56 : 240, dpi, 96), mid = (side + r.right) / 2, line = MulDiv(1, dpi, 96);
     if (g_ui.ctl) g_ui.ctl->put_Bounds({0, 0, side, r.bottom});
+    if (g_settings.ctl) {
+        g_settings.ctl->put_Bounds({side, 0, r.right, r.bottom});
+        g_settings.ctl->put_IsVisible(g_show_settings);
+    }
     for (auto& [id, v] : g_tabs) {
         if (!v.ctl) continue;
-        v.ctl->put_Bounds({side, 0, r.right, r.bottom});
-        v.ctl->put_IsVisible(id == g_active);
+        bool right = id == g_split;
+        v.ctl->put_Bounds({right ? mid + line : side, 0, g_split && !right ? mid - line : r.right, r.bottom});
+        v.ctl->put_IsVisible(!g_show_settings && (id == g_active || right));
     }
 }
 
@@ -93,7 +107,11 @@ static void shortcuts(ICoreWebView2Controller* ctl) {
         [](ICoreWebView2Controller*, ICoreWebView2AcceleratorKeyPressedEventArgs* a) -> HRESULT {
             COREWEBVIEW2_KEY_EVENT_KIND kind; UINT key;
             a->get_KeyEventKind(&kind); a->get_VirtualKey(&key);
-            if (kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || !(GetKeyState(VK_CONTROL) & 0x8000)) return S_OK;
+            if ((kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && kind != COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN) || !(GetKeyState(VK_CONTROL) & 0x8000)) return S_OK;
+            bool shift = GetKeyState(VK_SHIFT) & 0x8000, alt = GetKeyState(VK_MENU) & 0x8000;
+            if (key == VK_OEM_COMMA || (key == 'S' && !shift) || (key == 'N' && alt)) {
+                a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP + 1, key, 0); return S_OK;
+            }
             if ((GetKeyState(VK_SHIFT) & 0x8000) && (key == 'H' || key == 'R')) {
                 a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP + 1, key, 0); return S_OK;
             }
@@ -126,6 +144,8 @@ static void watch(int id, ICoreWebView2* web) {
         }).Get(), &t);
 }
 
+static void sidebar_state();
+
 static void create(int id) {
     g_env->CreateCoreWebView2Controller(g_wnd, Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
         [id](HRESULT hr, ICoreWebView2Controller* ctl) -> HRESULT {
@@ -154,8 +174,11 @@ extern "C" void host_open(int id, const char* url) {
 extern "C" void host_show(int id) {
     auto old = g_tabs.find(g_active);
     if (old != g_tabs.end()) old->second.seen = GetTickCount64();  // idle time starts now
+    if (id == g_split) g_split = g_tabs.count(g_active) && g_active != id ? g_active : 0;
     g_active = id;
+    g_show_settings = false;
     wake(id);
+    sidebar_state();
     layout();
 }
 
@@ -164,6 +187,7 @@ extern "C" void host_close(int id) {
     if (it == g_tabs.end()) return;
     if (it->second.ctl) it->second.ctl->Close();
     g_tabs.erase(it);
+    if (id == g_split) { g_split = 0; sidebar_state(); }
     mark_sleeping();
 }
 
@@ -189,6 +213,8 @@ extern "C" void host_focus_address() {
     g_ui.web->ExecuteScript(L"a.focus();a.select()", nullptr);
 }
 
+#include "views.h"
+
 static void start_ui() {
     g_env->CreateCoreWebView2Controller(g_wnd, Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
         [](HRESULT hr, ICoreWebView2Controller* ctl) -> HRESULT {
@@ -200,7 +226,7 @@ static void start_ui() {
             g_ui.web->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>(
                 [](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* a) -> HRESULT {
                     LPWSTR s = nullptr;
-                    if (SUCCEEDED(a->TryGetWebMessageAsString(&s)) && s) emit(s);
+                    if (SUCCEEDED(a->TryGetWebMessageAsString(&s)) && s) ui_message(s);
                     CoTaskMemFree(s); return S_OK;
                 }).Get(), &t);
             shortcuts(ctl);
@@ -213,8 +239,8 @@ static void start_ui() {
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_SIZE && w != SIZE_MINIMIZED) { layout(); return 0; }
     if (m == WM_APP) { core_event((const char*)l); return 0; }
-    if (m == WM_APP + 1) { page_tool(w); return 0; }
-    if (m == WM_TIMER) { sleep_tabs(); return 0; }
+    if (m == WM_APP + 1) { command(w); return 0; }
+    if (m == WM_TIMER) { sleep_tabs(false); return 0; }
     if (m == WM_DESTROY) { PostQuitMessage(0); return 0; }
     return DefWindowProcW(h, m, w, l);
 }
@@ -230,6 +256,7 @@ extern "C" int host_run(const char* data_dir, const char* ui_html) {
     wc.hInstance = GetModuleHandleW(nullptr);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.lpszClassName = L"Leafline";
+    wc.hbrBackground = (HBRUSH)(COLOR_APPWORKSPACE + 1);  // split divider
     // Icon resource 1 comes from leafline.rc.
     wc.hIcon = (HICON)LoadImageW(wc.hInstance, MAKEINTRESOURCEW(1), IMAGE_ICON,
         GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR);

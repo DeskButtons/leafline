@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8">
+<style>
+:root{--bg:#172019;--side:#1d2a22;--card:#2e4034;--ink:#e6efe8}
+.light{--bg:#fbfdfb;--side:#d5e4d8;--card:#eaf2eb;--ink:#17261d}
+body{margin:0;display:flex;height:100vh;background:var(--bg);color:var(--ink);font:14px "Segoe UI",sans-serif}
+nav{width:200px;padding:16px;background:var(--side)}main{flex:1;overflow:auto;padding:16px 32px;max-width:620px}
+button,select{font:inherit;color:inherit;background:var(--card);border:0;border-radius:8px;padding:7px 12px}
+nav button{display:block;width:100%;text-align:left;background:none}nav .on{background:var(--card)}
+p{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid var(--card);padding-bottom:12px}
+input{width:20px;height:20px;accent-color:#4c9a6a}
+</style>
+<nav></nav><main></main>
+<script>
+const nav=document.querySelector('nav'),main=document.querySelector('main'),send=m=>chrome.webview.postMessage(m);
+const tabs=['General','Appearance','Tabs & Performance','Privacy & Blocker','Shortcuts'];
+let tab=0,s={hidden:[]};
+const el=(tag,props,...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const row=(label,control)=>el('p',{},label,control||'');
+const button=(text,msg,ask)=>el('button',{textContent:text,onclick:()=>{if(!ask||confirm(ask))send(msg)}});
+const select=(key,opts)=>{const e=el('select',{onchange:()=>send('set '+key+' '+e.value)},...opts.map(([v,t])=>new Option(t,v)));e.value=s[key];return e};
+const toggle=key=>{const e=el('input',{type:'checkbox',checked:s[key]==='1',onchange:()=>send('set '+key+' '+(e.checked?1:0))});return e};
+function draw(){
+  document.documentElement.className=s.theme;
+  nav.replaceChildren(...tabs.map((t,i)=>el('button',{textContent:t,className:i===tab?'on':'',onclick:()=>{tab=i;draw()}})),button('× Close','settings'));
+  const pages=[
+    ()=>[row('Search engine',select('engine',[['duckduckgo','DuckDuckGo'],['google','Google'],['brave','Brave Search'],['startpage','Startpage']])),row('Default browser',button('Set as Default Browser','default'))],
+    ()=>[row('Theme',select('theme',[['dark','Dark'],['light','Light']])),row('Compact sidebar (Ctrl+S)',toggle('compact'))],
+    ()=>[row('Sleep inactive tabs after',select('sleep',[['60','1 min'],['300','5 min'],['900','15 min'],['0','Never']])),row('Free memory',button('Sleep Inactive Tabs Now','sleepnow'))],
+    ()=>[row('Block ads and trackers',toggle('blocker')),row('Cookies, cache, site data and history',button('Clear Session & Cache','clearcache','This signs you out of websites. Continue?')),
+      el('h3',{textContent:'Sites with hidden elements'}),...(s.hidden.length?s.hidden.map(d=>row(d,button('Clear Rules','set clear '+d))):[row('None yet')])],
+    ()=>[['Ctrl+T','New tab'],['Ctrl+W','Close tab'],['Ctrl+L','Address bar'],['Ctrl+S','Compact sidebar'],['Ctrl+Alt+N','Split view'],['Ctrl+Shift+H','Hide element'],['Ctrl+Shift+R','Reader mode'],['Ctrl+,','Settings']].map(([k,t])=>row(t,el('kbd',{textContent:k})))];
+  main.replaceChildren(el('h2',{textContent:tabs[tab]}),...pages[tab]());
+}
+chrome.webview.addEventListener('message',e=>{s=e.data;draw()});
+send('state');
+</script>

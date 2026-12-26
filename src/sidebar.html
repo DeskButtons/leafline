@@ -1,7 +1,11 @@
 <!doctype html><meta charset="utf-8">
 <style>
-:root{color-scheme:light dark;--bg:#d5e4d8;--card:#f4f8f4;--ink:#17261d}
-@media(prefers-color-scheme:dark){:root{--bg:#1d2a22;--card:#2e4034;--ink:#e6efe8}}
+:root{--bg:#1d2a22;--card:#2e4034;--ink:#e6efe8}
+.light{--bg:#d5e4d8;--card:#f4f8f4;--ink:#17261d}
+#menu{position:fixed;background:var(--card);box-shadow:0 4px 12px #0006}
+.compact span{display:none}.compact body{padding:6px}.compact nav{flex-direction:column}.compact #a,.compact .tab button+button{display:none}
+.compact button{padding:8px 0;text-align:center}.compact .tab button:first-child{text-align:center;text-overflow:clip;width:44px}
+.compact .tab button:first-child{font-size:14px}
 *{box-sizing:border-box}
 body{margin:0;height:100vh;display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--bg);color:var(--ink);font:13px "Segoe UI",sans-serif;user-select:none}
 button,input{font:inherit;color:inherit;border:0;border-radius:8px;background:transparent;padding:7px 10px}
@@ -15,7 +19,10 @@ nav{display:flex;gap:4px}
 <nav><button data-c="back" title="Back">←</button><button data-c="forward" title="Forward">→</button><button data-c="reload" title="Reload">↻</button></nav>
 <input id="a" placeholder="Search or enter address" spellcheck="false">
 <div id="tabs"></div>
-<button data-c="new">+ New tab</button>
+<button data-c="unsplit" id="unsplit" hidden>× Close split</button>
+<button data-c="new" title="New tab">+<span> New tab</span></button>
+<button data-c="settings" title="Settings (Ctrl+,)">⚙</button>
+<button id="menu" hidden>Open in Split View</button>
 <script>
 const host = window.chrome.webview, send = m => host.postMessage(m);
 document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => send(b.dataset.c));
@@ -34,6 +41,11 @@ host.addEventListener('message', ({data}) => {
   tabs.replaceChildren(...data.tabs.map(t => {
     const row = document.createElement('div');
     row.className = 'tab' + (t.id === data.active ? ' on' : '');
+    row.oncontextmenu = e => {
+      e.preventDefault(); menu.hidden = false;
+      menu.style.left = '8px'; menu.style.top = e.clientY + 'px';
+      menu.onclick = () => send('split ' + t.id);
+    };
     row.append(button(t.title || t.url, 'sel ' + t.id), button('×', 'close ' + t.id));
     return row;
   }));
@@ -41,5 +53,11 @@ host.addEventListener('message', ({data}) => {
   const key = cur && cur.id + cur.url;
   if (key !== last) { a.value = cur ? cur.url : ''; last = key; }
 });
+function lf(light, compact, split) {
+  document.documentElement.className = (light ? 'light ' : '') + (compact ? 'compact' : '');
+  unsplit.hidden = !split;
+}
+addEventListener('click', () => menu.hidden = true);
+oncontextmenu = e => e.preventDefault();
 send('ready');
 </script>

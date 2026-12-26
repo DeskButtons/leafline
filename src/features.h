@@ -129,10 +129,12 @@ static void attach_features(int id) {
         }).Get(), &t);
 }
 
-static void sleep_tabs() {
+static void sleep_tabs(bool now) {
+    ULONGLONG limit = setting("sleep") * 1000ULL;
+    if (!now && !limit) return;
     for (auto& [key, v] : g_tabs) {
         int id = key;
-        if (id == g_active || !v.web || GetTickCount64() - v.seen < 300000) continue;
+        if (id == g_active || id == g_split || !v.web || (!now && GetTickCount64() - v.seen < limit)) continue;
         ComPtr<ICoreWebView2_8> web8;
         BOOL audio = FALSE;
         if (SUCCEEDED(v.web.As(&web8))) web8->get_IsDocumentPlayingAudio(&audio);
@@ -141,7 +143,7 @@ static void sleep_tabs() {
         v.web->ExecuteScript(L"Math.round(window.scrollY)", Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
             [id, seen](HRESULT, LPCWSTR result) -> HRESULT {
                 auto it = g_tabs.find(id);
-                if (it == g_tabs.end() || id == g_active || !it->second.web || it->second.seen != seen) return S_OK;
+                if (it == g_tabs.end() || id == g_active || id == g_split || !it->second.web || it->second.seen != seen) return S_OK;
                 View& t = it->second;
                 t.scroll = result ? _wtoi(result) : 0;
                 t.url = source(t.web.Get());

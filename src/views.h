@@ -1,0 +1,83 @@
+// Split view and Settings. Included by host.cpp.
+static void sidebar_state() {
+    if (!g_ui.web) return;
+    g_ui.web->ExecuteScript((L"window.lf&&lf(" + std::to_wstring(setting("light")) + L"," +
+        std::to_wstring(setting("compact")) + L"," + std::to_wstring(g_split != 0) + L")").c_str(), nullptr);
+}
+
+static void settings_state() {
+    if (g_settings.web) g_settings.web->PostWebMessageAsJson(wide(settings_json()).c_str());
+}
+
+static void split_with(int id) {
+    if (!g_tabs.count(id)) return;
+    if (id == g_active) {  // split the current tab with a neighbour, or with a new tab
+        int other = 0;
+        for (auto& [k, v] : g_tabs) if (k != g_active) { other = k; if (k > g_active) break; }
+        if (!other) { g_split = g_active; emit(L"new"); sidebar_state(); return; }
+        id = other;
+    }
+    g_split = id;
+    wake(id);
+    layout();
+    sidebar_state();
+}
+
+static void ui_message(const std::wstring& m);
+
+static void toggle_settings() {
+    g_show_settings = !g_show_settings;
+    if (!g_show_settings || g_settings.ctl) { layout(); settings_state(); return; }
+    if (g_settings_loading) return;
+    g_settings_loading = true;
+    g_env->CreateCoreWebView2Controller(g_wnd, Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+        [](HRESULT hr, ICoreWebView2Controller* ctl) -> HRESULT {
+            g_settings_loading = false;
+            if (FAILED(hr) || !ctl) return hr;
+            g_settings.ctl = ctl;
+            ctl->get_CoreWebView2(&g_settings.web);
+            EventRegistrationToken t;
+            g_settings.web->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>(
+                [](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* a) -> HRESULT {
+                    LPWSTR s = nullptr;
+                    if (SUCCEEDED(a->TryGetWebMessageAsString(&s)) && s) ui_message(s);
+                    CoTaskMemFree(s); return S_OK;
+                }).Get(), &t);
+            shortcuts(ctl);
+            layout();
+            g_settings.web->NavigateToString(wide(settings_html()).c_str());
+            return S_OK;
+        }).Get());
+}
+
+static void set(const std::string& key, const std::string& value) {
+    setting_set(key.c_str(), value.c_str());
+    layout(); sidebar_state(); settings_state();
+}
+
+// Messages from the sidebar and Settings only. Anything unknown goes to Rust.
+static void ui_message(const std::wstring& m) {
+    if (m == L"settings") toggle_settings();
+    else if (m == L"state") settings_state();
+    else if (m == L"ready") { emit(m); sidebar_state(); }
+    else if (m == L"unsplit") { g_split = 0; layout(); sidebar_state(); }
+    else if (m.rfind(L"split ", 0) == 0) split_with(_wtoi(m.c_str() + 6));
+    else if (m == L"sleepnow") sleep_tabs(true);
+    else if (m == L"default") ShellExecuteW(g_wnd, L"open", L"ms-settings:defaultapps", nullptr, nullptr, SW_SHOWNORMAL);
+    else if (m == L"clearcache") {
+        ComPtr<ICoreWebView2_13> web13; ComPtr<ICoreWebView2Profile> profile; ComPtr<ICoreWebView2Profile2> p2;
+        if (g_ui.web && SUCCEEDED(g_ui.web.As(&web13)) && SUCCEEDED(web13->get_Profile(&profile)) && SUCCEEDED(profile.As(&p2)))
+            p2->ClearBrowsingDataAll(nullptr);
+    } else if (m.rfind(L"set ", 0) == 0) {
+        std::string rest = utf8(m.substr(4));
+        size_t space = rest.find(' ');
+        if (space != std::string::npos) set(rest.substr(0, space), rest.substr(space + 1));
+    } else emit(m);
+}
+
+static void command(WPARAM key) {
+    if (key == 'H' || key == 'R') { if (!g_show_settings) page_tool(key); }
+    else if (key == 'S') set("compact", setting("compact") ? "0" : "1");
+    else if (key == VK_OEM_COMMA) toggle_settings();
+    else if (key == 'N') { if (g_split) ui_message(L"unsplit"); else split_with(g_active); }
+}
