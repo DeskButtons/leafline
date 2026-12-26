@@ -138,10 +138,17 @@ static void watch_downloads(ICoreWebView2* web) {
 // Sends the IDs of tabs playing sound to the sidebar.
 static void mark_audio() {
     if (!g_ui.web) return;
-    std::wstring ids;
-    for (auto& [id, v] : g_tabs)
+    std::wstring ids, muted;
+    for (auto& [id, v] : g_tabs) {
         if (v.audio) ids += std::to_wstring(id) + L",";
-    g_ui.web->ExecuteScript((L"window.lfAudio&&lfAudio([" + ids + L"])").c_str(), nullptr);
+        if (v.muted) muted += std::to_wstring(id) + L",";
+    }
+    g_ui.web->ExecuteScript((L"window.lfAudio&&lfAudio([" + ids + L"],[" + muted + L"])").c_str(), nullptr);
+}
+
+static void apply_mute(View& v) {
+    ComPtr<ICoreWebView2_8> web8;
+    if (v.web && SUCCEEDED(v.web.As(&web8))) web8->put_IsMuted(v.muted);
 }
 
 static void watch_audio_and_zoom(int id, ICoreWebView2* web) {
@@ -270,6 +277,7 @@ static void attach_features(int id) {
     EventRegistrationToken t;
     watch_downloads(web);
     watch_audio_and_zoom(id, web);
+    apply_mute(found->second);  // a woken tab stays muted
     watch_chrome(id, web);
     web->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>(
         [id](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* a) -> HRESULT {

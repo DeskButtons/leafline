@@ -17,7 +17,7 @@ extern "C" void core_event(const char* msg);
 extern "C" int should_block(const char* url);  // blocker.rs
 
 struct View { ComPtr<ICoreWebView2Controller> ctl; ComPtr<ICoreWebView2> web; std::wstring url;
-    ULONGLONG seen = 0; bool asleep = false; int scroll = 0; std::wstring script; int gen = 0; double zoom = 1.0; bool audio = false; std::wstring icon; bool loading = false; };
+    ULONGLONG seen = 0; bool asleep = false; int scroll = 0; std::wstring script; int gen = 0; double zoom = 1.0; bool audio = false; std::wstring icon; bool loading = false, muted = false; };
 
 static HWND g_wnd;
 static ComPtr<ICoreWebView2Environment> g_env;
@@ -294,6 +294,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_SIZE && w != SIZE_MINIMIZED) { layout(); return 0; }
     if (m == WM_APP) { core_event((const char*)l); return 0; }
     if (m == WM_APP + 2) { back_menu(); return 0; }
+    if (m == WM_APP + 3) { tab_menu((int)w); return 0; }
     if (m == WM_APP + 1) { command(w); return 0; }
     if (m == WM_TIMER) { sleep_tabs(false); return 0; }
     if (m == WM_DESTROY) { PostQuitMessage(0); return 0; }

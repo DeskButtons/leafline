@@ -2,9 +2,10 @@
 <style>
 :root{--bg:#1d2a22;--card:#2e4034;--ink:#e6efe8}
 .light{--bg:#d5e4d8;--card:#f4f8f4;--ink:#17261d}
-#menu{position:fixed;background:var(--card);box-shadow:0 4px 12px #0006}
 .asleep{opacity:.45;font-style:italic}
 .audio button:first-child::before{content:"🔊 "}
+.muted button:first-child::before{content:"🔇 "}
+.compact .muted button:first-child::before{font-size:9px}
 .compact span{display:none}.compact body{padding:6px}.compact nav{flex-direction:column}.compact #a,.compact .tab button+button{display:none}
 .compact button{padding:8px 0;text-align:center}.compact .tab button:first-child{text-align:center;text-overflow:clip;width:44px}
 .compact .tab button:first-child{font-size:14px}
@@ -39,7 +40,6 @@ nav button:disabled{opacity:.35;background:none}
 <button data-c="unsplit" id="unsplit" hidden>× Close split</button>
 <button data-c="new" title="New tab">+<span> New tab</span></button>
 <button data-c="settings" title="Settings (Ctrl+,)">⚙</button>
-<button id="menu" hidden>Open in Split View</button>
 <script>
 const host = window.chrome.webview, send = m => host.postMessage(m);
 document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => send(b.dataset.c));
@@ -58,12 +58,8 @@ host.addEventListener('message', ({data}) => {
   tabs.replaceChildren(...data.tabs.map(t => {
     const row = document.createElement('div');
     row.dataset.id = t.id;
-    row.className = 'tab' + (t.id === data.active ? ' on' : '') + (sleeping.has(t.id) ? ' asleep' : '') + (playing.has(t.id) ? ' audio' : '');
-    row.oncontextmenu = e => {
-      e.preventDefault(); menu.hidden = false;
-      menu.style.left = '8px'; menu.style.top = e.clientY + 'px';
-      menu.onclick = () => send('split ' + t.id);
-    };
+    row.className = 'tab' + (t.id === data.active ? ' on' : '') + (sleeping.has(t.id) ? ' asleep' : '') + (playing.has(t.id) ? ' audio' : '') + (muted.has(t.id) ? ' muted' : '');
+    row.oncontextmenu = e => { e.preventDefault(); send('tabmenu ' + t.id); };
     const main = button(t.title || t.url, 'sel ' + t.id), ico = document.createElement('span');
     let domain = '';
     try { domain = new URL(t.url).hostname.replace(/^www\./, ''); } catch {}
@@ -83,10 +79,14 @@ host.addEventListener('message', ({data}) => {
   syncStop();
   if (key !== last) { a.value = cur ? cur.url : ''; last = key; }
 });
-let sleeping = new Set(), playing = new Set(), noteTimer;
-function lfAudio(ids) {
+let sleeping = new Set(), playing = new Set(), muted = new Set(), noteTimer;
+function lfAudio(ids, silent) {
   playing = new Set(ids);
-  for (const row of tabs.children) row.classList.toggle('audio', playing.has(+row.dataset.id));
+  muted = new Set(silent);
+  for (const row of tabs.children) {
+    row.classList.toggle('audio', playing.has(+row.dataset.id));
+    row.classList.toggle('muted', muted.has(+row.dataset.id));
+  }
 }
 function lfSleep(ids) {
   sleeping = new Set(ids);
@@ -135,7 +135,6 @@ function lf(light, compact, split) {
   document.documentElement.className = (light ? 'light ' : '') + (compact ? 'compact' : '');
   unsplit.hidden = !split;
 }
-addEventListener('click', () => menu.hidden = true);
 oncontextmenu = e => e.preventDefault();
 send('ready');
 </script>

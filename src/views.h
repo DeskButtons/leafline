@@ -84,12 +84,30 @@ static void back_menu() {
     if (pick) emit(L"go " + urls[pick - 1]);
 }
 
+// Right-click menu for a tab. Native, so the compact sidebar can't clip it.
+static void tab_menu(int id) {
+    auto it = g_tabs.find(id);
+    if (it == g_tabs.end()) return;
+    HMENU menu = CreatePopupMenu();
+    AppendMenuW(menu, MF_STRING, 1, L"Open in Split View");
+    AppendMenuW(menu, MF_STRING, 2, it->second.muted ? L"Unmute Tab" : L"Mute Tab");
+    AppendMenuW(menu, MF_STRING, 3, L"Close Tab");
+    POINT p; GetCursorPos(&p);
+    int pick = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, g_wnd, nullptr);
+    DestroyMenu(menu);
+    it = g_tabs.find(id);  // the tab may have gone while the menu was open
+    if (it == g_tabs.end()) return;
+    if (pick == 1) split_with(id);
+    else if (pick == 2) { it->second.muted = !it->second.muted; apply_mute(it->second); mark_audio(); }
+    else if (pick == 3) emit(L"close " + std::to_wstring(id));
+}
+
 static void ui_message(const std::wstring& m) {
     if (m == L"settings") toggle_settings();
     else if (m == L"state") settings_state();
     else if (m == L"ready") { emit(m); sidebar_state(); mark_sleeping(); mark_audio(); mark_icons(); mark_loading(); }
     else if (m == L"unsplit") { g_split = 0; layout(); sidebar_state(); }
-    else if (m.rfind(L"split ", 0) == 0) split_with(_wtoi(m.c_str() + 6));
+    else if (m.rfind(L"tabmenu ", 0) == 0) PostMessageW(g_wnd, WM_APP + 3, _wtoi(m.c_str() + 8), 0);
     else if (m == L"winmin") ShowWindow(g_wnd, SW_MINIMIZE);
     else if (m == L"winmax") ShowWindow(g_wnd, IsZoomed(g_wnd) ? SW_RESTORE : SW_MAXIMIZE);
     else if (m == L"winclose") PostMessageW(g_wnd, WM_CLOSE, 0, 0);
