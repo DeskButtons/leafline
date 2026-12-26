@@ -170,6 +170,54 @@ static void watch_audio_and_zoom(int id, ICoreWebView2* web) {
         }).Get(), &t);
 }
 
+// Greys out Back and Forward when the active tab has nowhere to go.
+static void nav_state() {
+    if (!g_ui.web) return;
+    BOOL back = FALSE, forward = FALSE;
+    auto it = g_tabs.find(g_active);
+    if (it != g_tabs.end() && it->second.web) {
+        it->second.web->get_CanGoBack(&back);
+        it->second.web->get_CanGoForward(&forward);
+    }
+    g_ui.web->ExecuteScript((L"window.lfNav&&lfNav(" + std::to_wstring(back) + L"," + std::to_wstring(forward) + L")").c_str(), nullptr);
+}
+
+static void mark_icons() {
+    if (!g_ui.web) return;
+    std::wstring js = L"window.lfIcons&&lfIcons({";
+    for (auto& [id, v] : g_tabs) {
+        if (v.icon.empty()) continue;
+        js += std::to_wstring(id) + L":'";
+        for (wchar_t c : v.icon) {  // the address comes from the page, so escape it
+            if (c == L'\'' || c == L'\\') js += L'\\';
+            if (c >= 32 && c != 0x2028 && c != 0x2029) js += c;
+        }
+        js += L"',";
+    }
+    g_ui.web->ExecuteScript((js + L"})").c_str(), nullptr);
+}
+
+static void watch_chrome(int id, ICoreWebView2* web) {
+    EventRegistrationToken t;
+    web->add_HistoryChanged(Callback<ICoreWebView2HistoryChangedEventHandler>(
+        [](ICoreWebView2*, IUnknown*) -> HRESULT { nav_state(); return S_OK; }).Get(), &t);
+    ComPtr<ICoreWebView2> base(web);
+    ComPtr<ICoreWebView2_15> web15;
+    if (FAILED(base.As(&web15))) return;
+    web15->add_FaviconChanged(Callback<ICoreWebView2FaviconChangedEventHandler>(
+        [id](ICoreWebView2* w, IUnknown*) -> HRESULT {
+            auto it = g_tabs.find(id);
+            ComPtr<ICoreWebView2> from(w);
+            ComPtr<ICoreWebView2_15> w15;
+            if (it == g_tabs.end() || FAILED(from.As(&w15))) return S_OK;
+            LPWSTR s = nullptr; w15->get_FaviconUri(&s);
+            it->second.icon = s ? s : L"";
+            CoTaskMemFree(s);
+            mark_icons();
+            return S_OK;
+        }).Get(), &t);
+}
+
 static void attach_features(int id) {
     auto found = g_tabs.find(id);
     if (found == g_tabs.end() || !found->second.web) return;
@@ -177,6 +225,7 @@ static void attach_features(int id) {
     EventRegistrationToken t;
     watch_downloads(web);
     watch_audio_and_zoom(id, web);
+    watch_chrome(id, web);
     web->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>(
         [id](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* a) -> HRESULT {
             LPWSTR s = nullptr; a->get_Uri(&s);

@@ -17,7 +17,18 @@ nav{display:flex;gap:4px}
 #tabs{overflow-y:auto;flex:1}
 .tab{display:flex;border-radius:8px;margin-bottom:3px}
 .tab button:first-child{flex:1;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+header{display:flex;justify-content:flex-end;gap:2px;app-region:drag;min-height:28px}
+header button{app-region:no-drag;padding:2px 10px}#x:hover{background:#c42b1c;color:#fff}
+:root{--hover:rgba(255,255,255,.08);--press:rgba(255,255,255,.14)}.light{--hover:rgba(0,0,0,.06);--press:rgba(0,0,0,.11)}
+nav button{width:32px;height:32px;padding:0;border-radius:50%;transition:background .15s,opacity .15s}
+nav button:hover{background:var(--hover)}nav button:active{background:var(--press)}
+nav button:disabled{opacity:.35;background:none}
+.ico{display:none}.ico img{width:16px;height:16px;vertical-align:middle}
+.compact header{flex-direction:column;align-items:center}.compact nav{align-items:center}
+.compact .tab button:first-child{font-size:0;height:34px}.compact .ico{display:inline;font-size:14px;font-weight:600}
+.compact .audio button:first-child::before{font-size:9px}
 </style>
+<header><button data-c="winmin" title="Minimize">–</button><button data-c="winmax" title="Maximize or restore">□</button><button data-c="winclose" id="x" title="Close">×</button></header>
 <nav><button data-c="back" title="Back">←</button><button data-c="forward" title="Forward">→</button><button data-c="reload" title="Reload">↻</button></nav>
 <input id="a" placeholder="Search or enter address" spellcheck="false">
 <div id="tabs"></div>
@@ -50,7 +61,14 @@ host.addEventListener('message', ({data}) => {
       menu.style.left = '8px'; menu.style.top = e.clientY + 'px';
       menu.onclick = () => send('split ' + t.id);
     };
-    row.append(button(t.title || t.url, 'sel ' + t.id), button('×', 'close ' + t.id));
+    const main = button(t.title || t.url, 'sel ' + t.id), ico = document.createElement('span');
+    let domain = '';
+    try { domain = new URL(t.url).hostname.replace(/^www\./, ''); } catch {}
+    ico.className = 'ico';
+    ico.dataset.letter = ico.textContent = (domain[0] || '•').toUpperCase();
+    setIcon(ico, icons[t.id]);
+    main.append(ico);
+    row.append(main, button('×', 'close ' + t.id));
     return row;
   }));
   const cur = data.tabs.find(t => t.id === data.active);
@@ -70,6 +88,22 @@ function lfNote(text, done) {
   note.textContent = '⬇ ' + text; note.title = text + ' (open Downloads)'; note.hidden = false;
   clearTimeout(noteTimer);
   if (done) noteTimer = setTimeout(() => note.hidden = true, 8000);
+}
+let icons = {};
+function setIcon(ico, src) {
+  ico.textContent = ico.dataset.letter;  // stays if there is no icon or it fails to load
+  if (!src) return;
+  const img = new Image();
+  img.onload = () => ico.replaceChildren(img);
+  img.src = src;
+}
+function lfIcons(map) {
+  icons = map;
+  for (const row of tabs.children) setIcon(row.querySelector('.ico'), icons[row.dataset.id]);
+}
+function lfNav(back, forward) {
+  document.querySelector('[data-c=back]').disabled = !back;
+  document.querySelector('[data-c=forward]').disabled = !forward;
 }
 function lf(light, compact, split) {
   document.documentElement.className = (light ? 'light ' : '') + (compact ? 'compact' : '');

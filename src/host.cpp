@@ -14,7 +14,7 @@ extern "C" void core_event(const char* msg);
 extern "C" int should_block(const char* url);  // blocker.rs
 
 struct View { ComPtr<ICoreWebView2Controller> ctl; ComPtr<ICoreWebView2> web; std::wstring url;
-    ULONGLONG seen = 0; bool asleep = false; int scroll = 0; std::wstring script; int gen = 0; double zoom = 1.0; bool audio = false; };
+    ULONGLONG seen = 0; bool asleep = false; int scroll = 0; std::wstring script; int gen = 0; double zoom = 1.0; bool audio = false; std::wstring icon; };
 
 static HWND g_wnd;
 static ComPtr<ICoreWebView2Environment> g_env;
@@ -95,16 +95,17 @@ static void block_ads(ICoreWebView2* web) {
 static void layout() {
     RECT r; GetClientRect(g_wnd, &r);
     UINT dpi = GetDpiForWindow(g_wnd);
+    LONG top = IsZoomed(g_wnd) ? 0 : MulDiv(4, dpi, 96);  // bare strip for resizing from the top
     LONG side = MulDiv(setting("compact") ? 56 : 240, dpi, 96), mid = (side + r.right) / 2, line = MulDiv(1, dpi, 96);
-    if (g_ui.ctl) g_ui.ctl->put_Bounds({0, 0, side, r.bottom});
+    if (g_ui.ctl) g_ui.ctl->put_Bounds({0, top, side, r.bottom});
     if (g_settings.ctl) {
-        g_settings.ctl->put_Bounds({side, 0, r.right, r.bottom});
+        g_settings.ctl->put_Bounds({side, top, r.right, r.bottom});
         g_settings.ctl->put_IsVisible(g_show_settings);
     }
     for (auto& [id, v] : g_tabs) {
         if (!v.ctl) continue;
         bool right = id == g_split;
-        v.ctl->put_Bounds({right ? mid + line : side, 0, g_split && !right ? mid - line : r.right, r.bottom});
+        v.ctl->put_Bounds({right ? mid + line : side, top, g_split && !right ? mid - line : r.right, r.bottom});
         v.ctl->put_IsVisible(!g_show_settings && (id == g_active || right));
     }
 }
@@ -247,6 +248,9 @@ static void start_ui() {
                     CoTaskMemFree(s); return S_OK;
                 }).Get(), &t);
             shortcuts(ctl);
+            ComPtr<ICoreWebView2Settings> prefs; ComPtr<ICoreWebView2Settings9> prefs9;
+            if (SUCCEEDED(g_ui.web->get_Settings(&prefs)) && SUCCEEDED(prefs.As(&prefs9)))
+                prefs9->put_IsNonClientRegionSupportEnabled(TRUE);  // lets the sidebar drag the window
             layout();
             g_ui.web->NavigateToString(g_html.c_str());
             return S_OK;
@@ -254,6 +258,31 @@ static void start_ui() {
 }
 
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_NCCALCSIZE && w) {  // drop the title bar, keep the side and bottom resize borders
+        RECT& r = ((NCCALCSIZE_PARAMS*)l)->rgrc[0];
+        LONG top = r.top;
+        LRESULT res = DefWindowProcW(h, m, w, l);
+        UINT dpi = GetDpiForWindow(h);
+        r.top = top + (IsZoomed(h) ? GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) : 0);
+        return res;
+    }
+    if (m == WM_NCHITTEST) {
+        LRESULT hit = DefWindowProcW(h, m, w, l);
+        POINT p{(short)LOWORD(l), (short)HIWORD(l)};
+        ScreenToClient(h, &p);
+        RECT r; GetClientRect(h, &r);
+        int edge = MulDiv(8, GetDpiForWindow(h), 96);
+        if (hit == HTCLIENT && !IsZoomed(h) && p.y < edge / 2)
+            return p.x < edge ? HTTOPLEFT : p.x > r.right - edge ? HTTOPRIGHT : HTTOP;
+        return hit;
+    }
+    if (m == WM_ERASEBKGND) {  // the strip and split divider follow the theme
+        RECT r; GetClientRect(h, &r);
+        HBRUSH brush = CreateSolidBrush(setting("light") ? RGB(213, 228, 216) : RGB(29, 42, 34));
+        FillRect((HDC)w, &r, brush);
+        DeleteObject(brush);
+        return 1;
+    }
     if (m == WM_SIZE && w != SIZE_MINIMIZED) { layout(); return 0; }
     if (m == WM_APP) { core_event((const char*)l); return 0; }
     if (m == WM_APP + 1) { command(w); return 0; }
@@ -282,6 +311,7 @@ extern "C" int host_run(const char* data_dir, const char* ui_html) {
     RegisterClassExW(&wc);
     g_wnd = CreateWindowW(wc.lpszClassName, L"Leafline", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 1280, 800, nullptr, nullptr, wc.hInstance, nullptr);
+    SetWindowPos(g_wnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);
     ShowWindow(g_wnd, SW_SHOWDEFAULT);
     SetTimer(g_wnd, 1, 30000, nullptr);
 

@@ -1,6 +1,8 @@
 // Split view and Settings. Included by host.cpp.
 static void sidebar_state() {
     if (!g_ui.web) return;
+    nav_state();
+    InvalidateRect(g_wnd, nullptr, TRUE);
     g_ui.web->ExecuteScript((L"window.lf&&lf(" + std::to_wstring(setting("light")) + L"," +
         std::to_wstring(setting("compact")) + L"," + std::to_wstring(g_split != 0) + L")").c_str(), nullptr);
 }
@@ -65,9 +67,12 @@ static void set(const std::string& key, const std::string& value) {
 static void ui_message(const std::wstring& m) {
     if (m == L"settings") toggle_settings();
     else if (m == L"state") settings_state();
-    else if (m == L"ready") { emit(m); sidebar_state(); mark_sleeping(); mark_audio(); }
+    else if (m == L"ready") { emit(m); sidebar_state(); mark_sleeping(); mark_audio(); mark_icons(); }
     else if (m == L"unsplit") { g_split = 0; layout(); sidebar_state(); }
     else if (m.rfind(L"split ", 0) == 0) split_with(_wtoi(m.c_str() + 6));
+    else if (m == L"winmin") ShowWindow(g_wnd, SW_MINIMIZE);
+    else if (m == L"winmax") ShowWindow(g_wnd, IsZoomed(g_wnd) ? SW_RESTORE : SW_MAXIMIZE);
+    else if (m == L"winclose") PostMessageW(g_wnd, WM_CLOSE, 0, 0);
     else if (m == L"history") history_state();
     else if (m.rfind(L"history_del ", 0) == 0) { history_del(utf8(m.substr(12)).c_str()); history_state(); }
     else if (m == L"history_clear") { history_clear(); history_state(); }
