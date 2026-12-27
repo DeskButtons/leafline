@@ -102,6 +102,8 @@ static void tab_menu(int id) {
     else if (pick == 3) emit(L"close " + std::to_wstring(id));
 }
 
+#include "extensions.h"
+
 static void ui_message(const std::wstring& m) {
     if (m == L"settings") toggle_settings();
     else if (m == L"state") settings_state();
@@ -116,6 +118,8 @@ static void ui_message(const std::wstring& m) {
         auto it = g_tabs.find(g_active);
         if (it != g_tabs.end() && it->second.web) it->second.web->Stop();
     }
+    else if (m.rfind(L"ext ", 0) == 0)  // the folder picker must not open inside a WebView event
+        PostMessageW(g_wnd, WM_APP + 4, 0, (LPARAM)new std::wstring(m.substr(4)));
     else if (m == L"history") history_state();
     else if (m.rfind(L"history_del ", 0) == 0) { history_del(utf8(m.substr(12)).c_str()); history_state(); }
     else if (m == L"history_clear") { history_clear(); history_state(); }
