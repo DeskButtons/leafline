@@ -101,17 +101,6 @@ static void back_menu() {
     if (pick) emit(L"go " + urls[pick - 1]);
 }
 
-// Makes native popup menus follow the theme. Windows has no documented call for this
-// (uxtheme ordinals 135 and 136, Windows 10 1903+); if missing, menus simply stay light.
-static void theme_menus() {
-    static HMODULE ux = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if (!ux) return;
-    auto mode = (int(WINAPI*)(int))GetProcAddress(ux, MAKEINTRESOURCEA(135));
-    auto flush = (void(WINAPI*)())GetProcAddress(ux, MAKEINTRESOURCEA(136));
-    if (mode) mode(setting("light") ? 3 : 2);  // 2 = dark, 3 = light
-    if (flush) flush();
-}
-
 // Right-click menu for a tab. Native, so the compact sidebar can't clip it.
 static void tab_menu(int id) {
     auto it = g_tabs.find(id);
