@@ -8,6 +8,7 @@ fn main() {
         .file("src/host.cpp")
         .include(sdk.join("include"))
         .flag("/std:c++17")
+        .flag("/utf-8") // keeps non-ASCII text in the C++ files intact
         .flag("/EHsc")
         .compile("host");
     println!("cargo:rustc-link-search=native={}", sdk.join("x64").display());
