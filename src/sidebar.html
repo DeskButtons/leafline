@@ -31,6 +31,13 @@ nav button:disabled{opacity:.35;background:none}
 .spin{display:none;width:11px;height:11px;margin-right:6px;vertical-align:-1px;border:2px solid;border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .loading .spin{display:inline-block}.compact .loading .spin{margin:0}.compact .loading .ico{display:none}
+#tabs{display:flex;flex-wrap:wrap;align-content:flex-start;column-gap:4px}
+#tabs .tab{width:100%}#tabs .tab.pinned{width:40px;background:var(--card)}
+#tabs .tab.pinned button:first-child{font-size:0;text-align:center;padding:0;height:34px;width:40px}
+#tabs .pinned .ico{display:inline;font-size:14px;font-weight:600}#tabs .pinned.on{box-shadow:inset 0 0 0 2px #6fcf97}
+#tabs .pinned .spin{margin:0}#tabs .pinned.loading .ico{display:none}
+#tabs .pinned.audio button::before,#tabs .pinned.muted button::before{font-size:9px}
+.compact #tabs .tab.pinned{width:44px}
 </style>
 <header><button data-c="winmin" title="Minimize">–</button><button data-c="winmax" title="Maximize or restore">□</button><button data-c="winclose" id="x" title="Close">×</button></header>
 <nav><button data-c="back" title="Back">←</button><button data-c="forward" title="Forward">→</button><button data-c="reload" title="Reload">↻</button></nav>
@@ -58,20 +65,22 @@ host.addEventListener('message', ({data}) => {
   tabs.replaceChildren(...data.tabs.map(t => {
     const row = document.createElement('div');
     row.dataset.id = t.id;
-    row.className = 'tab' + (t.id === data.active ? ' on' : '') + (sleeping.has(t.id) ? ' asleep' : '') + (playing.has(t.id) ? ' audio' : '') + (muted.has(t.id) ? ' muted' : '');
+    row.className = 'tab' + (t.id === data.active ? ' on' : '') + (sleeping.has(t.id) ? ' asleep' : '') + (playing.has(t.id) ? ' audio' : '') + (muted.has(t.id) ? ' muted' : '') + (t.pinned ? ' pinned' : '');
+    row.dataset.icon = t.icon;
     row.oncontextmenu = e => { e.preventDefault(); send('tabmenu ' + t.id); };
     const main = button(t.title || t.url, 'sel ' + t.id), ico = document.createElement('span');
     let domain = '';
     try { domain = new URL(t.url).hostname.replace(/^www\./, ''); } catch {}
     ico.className = 'ico';
     ico.dataset.letter = ico.textContent = (domain[0] || '•').toUpperCase();
-    setIcon(ico, icons[t.id]);
+    setIcon(ico, icons[t.id] || t.icon);
     main.append(ico);
     const spin = document.createElement('span');
     spin.className = 'spin';
     main.prepend(spin);
     row.classList.toggle('loading', loading.has(t.id));
-    row.append(main, button('×', 'close ' + t.id));
+    row.append(main);
+    if (!t.pinned) row.append(button('×', 'close ' + t.id));
     return row;
   }));
   const cur = data.tabs.find(t => t.id === data.active);
@@ -125,7 +134,7 @@ function setIcon(ico, src) {
 }
 function lfIcons(map) {
   icons = map;
-  for (const row of tabs.children) setIcon(row.querySelector('.ico'), icons[row.dataset.id]);
+  for (const row of tabs.children) setIcon(row.querySelector('.ico'), icons[row.dataset.id] || row.dataset.icon);
 }
 function lfNav(back, forward) {
   document.querySelector('[data-c=back]').disabled = !back;

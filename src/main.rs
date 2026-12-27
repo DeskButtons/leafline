@@ -7,6 +7,7 @@ extern "C" {
     fn host_open(id: i32, url: *const c_char);
     fn host_show(id: i32);
     fn host_close(id: i32);
+    fn host_pin(id: i32, pinned: i32);
     fn host_navigate(id: i32, url: *const c_char);
     fn host_action(id: i32, action: i32); // 0 back, 1 forward, 2 reload
     fn host_ui(json: *const c_char);
@@ -18,7 +19,7 @@ mod hidden;
 mod settings;
 mod store;
 
-struct Tab { id: i32, url: String, title: String }
+struct Tab { id: i32, url: String, title: String, icon: String, pinned: bool }
 
 #[derive(Default)]
 struct State { tabs: Vec<Tab>, active: i32, next: i32, closed: Vec<String> }
@@ -76,11 +77,13 @@ fn sync() {
     let (json, session) = STATE.with(|s| {
         let s = s.borrow();
         let tabs: Vec<String> = s.tabs.iter().map(|t| format!(
-            "{{\"id\":{},\"title\":{},\"url\":{}}}", t.id, json_str(&t.title), json_str(&t.url))).collect();
-        let urls: Vec<&str> = s.tabs.iter().map(|t| t.url.as_str()).collect();
+            "{{\"id\":{},\"title\":{},\"url\":{},\"icon\":{},\"pinned\":{}}}",
+            t.id, json_str(&t.title), json_str(&t.url), json_str(&t.icon), t.pinned)).collect();
+        let urls: Vec<&str> = s.tabs.iter().filter(|t| !t.pinned).map(|t| t.url.as_str()).collect();
         (format!("{{\"active\":{},\"tabs\":[{}]}}", s.active, tabs.join(",")), urls.join("\n"))
     });
     unsafe { host_ui(c(&json).as_ptr()) };
+    save_pins();
     let _ = fs::write(data_dir().join("session.txt"), session);
 }
 
@@ -89,7 +92,7 @@ fn open(url: &str) {
         let mut s = s.borrow_mut();
         s.next += 1;
         let id = s.next;
-        s.tabs.push(Tab { id, url: url.into(), title: "New tab".into() });
+        s.tabs.push(Tab { id, url: url.into(), title: "New tab".into(), icon: String::new(), pinned: false });
         s.active = id;
         id
     });
@@ -101,10 +104,62 @@ fn select(id: i32) {
     unsafe { host_show(id) };
 }
 
+/// Pins or unpins a tab. Pinned tabs stay together at the top of the list.
+fn pin(id: i32) {
+    let pinned = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let i = s.tabs.iter().position(|t| t.id == id)?;
+        let mut tab = s.tabs.remove(i);
+        tab.pinned = !tab.pinned;
+        let pinned = tab.pinned;
+        let at = s.tabs.iter().filter(|t| t.pinned).count();
+        s.tabs.insert(at, tab);
+        Some(pinned)
+    });
+    if let Some(p) = pinned { unsafe { host_pin(id, p as i32) } }
+}
+
+/// Reopens pinned.txt (url, title, icon per line) in its saved order.
+fn restore_pins() {
+    let saved = fs::read_to_string(data_dir().join("pinned.txt")).unwrap_or_default();
+    for line in saved.lines() {
+        let mut parts = line.split('\t');
+        let url = parts.next().unwrap_or("");
+        if !url.starts_with("http") { continue; }
+        open(url);
+        let id = STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            let id = s.active;
+            if let Some(t) = s.tabs.iter_mut().find(|t| t.id == id) {
+                t.title = parts.next().unwrap_or("").into();
+                t.icon = parts.next().unwrap_or("").into();
+                t.pinned = true;
+            }
+            id
+        });
+        unsafe { host_pin(id, 1) };
+    }
+}
+
+/// Writes pinned.txt only when it changes, to spare slow disks.
+fn save_pins() {
+    thread_local!(static LAST: RefCell<Option<String>> = RefCell::new(None));
+    let clean = |s: &str| s.replace(['\t', '\r', '\n'], " ");
+    let text: String = STATE.with(|s| s.borrow().tabs.iter().filter(|t| t.pinned)
+        .map(|t| format!("{}\t{}\t{}\n", clean(&t.url), clean(&t.title), clean(&t.icon))).collect());
+    LAST.with(|last| {
+        if last.borrow().as_ref() != Some(&text) {
+            let _ = fs::write(data_dir().join("pinned.txt"), &text);
+            *last.borrow_mut() = Some(text);
+        }
+    });
+}
+
 fn close(id: i32) {
     let next = STATE.with(|s| {
         let mut s = s.borrow_mut();
         let i = s.tabs.iter().position(|t| t.id == id)?;
+        if s.tabs[i].pinned { return None; }  // unpin first
         let url = s.tabs.remove(i).url;
         if url.starts_with("http") { s.closed.push(url); }
         if s.closed.len() > 25 { s.closed.remove(0); }
@@ -127,6 +182,7 @@ pub extern "C" fn core_event(msg: *const c_char) {
         "ready" => {
             if STATE.with(|s| s.borrow().tabs.is_empty()) {
                 let saved = fs::read_to_string(data_dir().join("session.txt")).unwrap_or_default();
+                restore_pins();
                 for url in saved.lines().filter(|l| l.starts_with("http")) { open(url); }
                 if STATE.with(|s| s.borrow().tabs.is_empty()) { open(&settings::home_url()); }
             }
@@ -134,7 +190,7 @@ pub extern "C" fn core_event(msg: *const c_char) {
         "new" => { open(&settings::home_url()); unsafe { host_focus_address() } }
         "popup" if arg.starts_with("http") => open(arg),
         "sel" => select(num),
-        "extpage" if arg.starts_with("chrome-extension://") => open(arg),
+        "pin" => pin(num),
         "reopen" => if let Some(url) = STATE.with(|s| s.borrow_mut().closed.pop()) { open(&url) },
         "forget" => STATE.with(|s| s.borrow_mut().closed.clear()),
         "close" => close(num),
@@ -144,11 +200,11 @@ pub extern "C" fn core_event(msg: *const c_char) {
         "back" => unsafe { host_action(active, 0) },
         "forward" => unsafe { host_action(active, 1) },
         "reload" => unsafe { host_action(active, 2) },
-        "url" | "title" => {
+        "url" | "title" | "icon" => {
             let (id, value) = arg.split_once(' ').unwrap_or((arg, ""));
             let id: i32 = id.parse().unwrap_or(0);
             STATE.with(|s| if let Some(t) = s.borrow_mut().tabs.iter_mut().find(|t| t.id == id) {
-                if cmd == "url" { t.url = value.into() } else {
+                if cmd == "url" { t.url = value.into() } else if cmd == "icon" { t.icon = value.into() } else {
                     t.title = value.into();
                     store::visit(&t.url, value);
                 }

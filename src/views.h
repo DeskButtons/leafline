@@ -91,7 +91,8 @@ static void tab_menu(int id) {
     HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, 1, L"Open in Split View");
     AppendMenuW(menu, MF_STRING, 2, it->second.muted ? L"Unmute Tab" : L"Mute Tab");
-    AppendMenuW(menu, MF_STRING, 3, L"Close Tab");
+    AppendMenuW(menu, MF_STRING, 4, it->second.pinned ? L"Unpin Tab" : L"Pin Tab");
+    AppendMenuW(menu, it->second.pinned ? MF_STRING | MF_GRAYED : MF_STRING, 3, L"Close Tab");
     POINT p; GetCursorPos(&p);
     int pick = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, g_wnd, nullptr);
     DestroyMenu(menu);
@@ -100,9 +101,10 @@ static void tab_menu(int id) {
     if (pick == 1) split_with(id);
     else if (pick == 2) { it->second.muted = !it->second.muted; apply_mute(it->second); mark_audio(); }
     else if (pick == 3) emit(L"close " + std::to_wstring(id));
+    else if (pick == 4) emit(L"pin " + std::to_wstring(id));
 }
 
-#include "extensions.h"
+// Extension support was removed. %APPDATA%\Leafline\extensions is left alone in case it returns.
 
 static void ui_message(const std::wstring& m) {
     if (m == L"settings") toggle_settings();
@@ -118,8 +120,6 @@ static void ui_message(const std::wstring& m) {
         auto it = g_tabs.find(g_active);
         if (it != g_tabs.end() && it->second.web) it->second.web->Stop();
     }
-    else if (m.rfind(L"ext ", 0) == 0)  // the folder picker must not open inside a WebView event
-        PostMessageW(g_wnd, WM_APP + 4, 0, (LPARAM)new std::wstring(m.substr(4)));
     else if (m == L"history") history_state();
     else if (m.rfind(L"history_del ", 0) == 0) { history_del(utf8(m.substr(12)).c_str()); history_state(); }
     else if (m == L"history_clear") { history_clear(); history_state(); }
