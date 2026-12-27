@@ -168,6 +168,13 @@ static void watch(int id, ICoreWebView2* web) {
 
 static void sidebar_state();
 
+// Gives the keyboard back to the page after Settings closes, so shortcuts keep working.
+static void focus_tab() {
+    auto it = g_tabs.find(g_active);
+    ICoreWebView2Controller* ctl = it != g_tabs.end() && it->second.ctl ? it->second.ctl.Get() : g_ui.ctl.Get();
+    if (ctl) ctl->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+}
+
 static void create(int id) {
     g_env->CreateCoreWebView2Controller(g_wnd, Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
         [id](HRESULT hr, ICoreWebView2Controller* ctl) -> HRESULT {
@@ -199,10 +206,12 @@ extern "C" void host_show(int id) {
     if (old != g_tabs.end()) old->second.seen = GetTickCount64();  // idle time starts now
     if (id == g_split) g_split = g_tabs.count(g_active) && g_active != id ? g_active : 0;
     g_active = id;
+    bool was_settings = g_show_settings;
     g_show_settings = false;
     wake(id);
     sidebar_state();
     layout();
+    if (was_settings) focus_tab();
 }
 
 extern "C" void host_pin(int id, int pinned) {

@@ -149,6 +149,6 @@ function lf(light, compact, split) {
   document.documentElement.className = (light ? 'light ' : '') + (compact ? 'compact' : '');
   unsplit.hidden = !split;
 }
-oncontextmenu = e => e.preventDefault();
+oncontextmenu = e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); };  // keep cut/copy/paste
 send('ready');
 </script>

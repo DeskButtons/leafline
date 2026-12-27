@@ -33,7 +33,11 @@ static void history_state() {
 
 static void toggle_settings() {
     g_show_settings = !g_show_settings;
-    if (!g_show_settings || g_settings.ctl) { layout(); settings_state(); return; }
+    if (!g_show_settings || g_settings.ctl) {
+        layout(); settings_state();
+        if (!g_show_settings) focus_tab();
+        return;
+    }
     if (g_settings_loading) return;
     g_settings_loading = true;
     g_env->CreateCoreWebView2Controller(g_wnd, Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
