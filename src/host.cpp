@@ -204,10 +204,13 @@ extern "C" void host_open(int id, const char* url) {
 }
 
 extern "C" void host_show(int id) {
+    int left = g_active;
     auto old = g_tabs.find(g_active);
     if (old != g_tabs.end()) old->second.seen = GetTickCount64();  // idle time starts now
     if (id == g_split) g_split = g_tabs.count(g_active) && g_active != id ? g_active : 0;
     g_active = id;
+    if (left != id && left != g_split) float_video(left);  // before it gets hidden
+    land_video(id);
     bool was_settings = g_show_settings;
     g_show_settings = false;
     wake(id);

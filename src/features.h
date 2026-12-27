@@ -25,9 +25,9 @@ const click=e=>{block(e);const t=e.target;stop();
  if(t===document.body||t===document.documentElement)return;
  const sel=path(t);chrome.webview.postMessage('hide\n'+sel);
  const toast=document.createElement('div'),b=document.createElement('button');
- toast.textContent='Element hidden — ';b.textContent='Undo';
+ toast.textContent='Element hidden';b.textContent='Undo';
  toast.style.cssText='position:fixed;left:20px;bottom:20px;z-index:2147483647;padding:12px 16px;border-radius:8px;background:#1d2a22;color:#e6efe8;font:14px Segoe UI,sans-serif';
- b.style.cssText='border:0;background:none;color:#6fcf97;font:inherit;cursor:pointer';
+ b.style.cssText='margin-left:14px;border:0;background:none;color:#6fcf97;font:inherit;cursor:pointer';
  b.onclick=()=>{chrome.webview.postMessage('undo\n'+sel);toast.remove()};
  toast.append(b);document.documentElement.append(toast);setTimeout(()=>toast.remove(),5000)};
 addEventListener('mouseover',over,true);addEventListener('click',click,true);
@@ -269,6 +269,26 @@ static void screenshot() {
         Callback<ICoreWebView2CapturePreviewCompletedHandler>([file](HRESULT hr) -> HRESULT {
             note(SUCCEEDED(hr) ? L"Screenshot saved" : L"Screenshot failed"); return S_OK;
         }).Get());
+}
+
+// Floating video: a playing video follows you in a small window when you leave its tab.
+// Scripts use only single quotes, so they can sit inside the JSON as they are.
+static void run_as_user(int id, const wchar_t* script) {
+    auto it = g_tabs.find(id);
+    if (it == g_tabs.end() || !it->second.web) return;
+    std::wstring params = L"{\"userGesture\":true,\"expression\":\"" + std::wstring(script) + L"\"}";
+    it->second.web->CallDevToolsProtocolMethod(L"Runtime.evaluate", params.c_str(), nullptr);
+}
+
+static void float_video(int id) {
+    run_as_user(id, L"(()=>{if(document.pictureInPictureElement)return;"
+        L"const v=[...document.querySelectorAll('video')].find(v=>!v.paused&&!v.muted&&v.offsetWidth>200);"
+        L"if(v)v.requestPictureInPicture().then(()=>window.__lfPip=true).catch(()=>{})})()");
+}
+
+// Brings back only a window that float_video opened.
+static void land_video(int id) {
+    run_as_user(id, L"(()=>{if(window.__lfPip&&document.pictureInPictureElement)document.exitPictureInPicture();window.__lfPip=false})()");
 }
 
 static void attach_features(int id) {
