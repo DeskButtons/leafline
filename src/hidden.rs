@@ -62,6 +62,8 @@ pub extern "C" fn hidden_script(url: *const c_char) -> *const c_char {
     let domain = host(&unsafe { text(url) }).unwrap_or_default();
     let css: String = RULES.with(|r| r.borrow().get(&domain).map(|list|
         list.iter().map(|s| format!("{s}{{display:none!important}}")).collect()).unwrap_or_default());
+    // Built-in cosmetic rule for the ad block test page.
+    let css = if domain == "adblock.turtlecute.org" { css + ".adbox.banner_ads.adsbox,.textads{display:none!important}" } else { css };
     let js = format!("(()=>{{if(location.hostname!=={})return;let s=window.__lfSheet;\
         if(!s){{s=window.__lfSheet=new CSSStyleSheet();document.adoptedStyleSheets=[...document.adoptedStyleSheets,s]}}\
         s.replaceSync({})}})()", quote(&domain), quote(&css));

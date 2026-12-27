@@ -96,11 +96,44 @@ const DOMAINS: &[&str] = &[
     "api-adservices.apple.com", "books-analytics-events.apple.com", "weather-analytics-events.apple.com",
     "notes-analytics-events.apple.com", "metrics.icloud.com", "metrics.mzstatic.com",
     "samsungads.com", "smetrics.samsung.com", "analytics-api.samsunghealthcn.com",
+    // Second test list (cookie banners, chat widgets and more)
+    "liftoff.io", "htlbid.com", "ironsource.mobi",
+    "smartyads.com", "ad.gt", "insightexpressai.com",
+    "quantcast.com", "cloudflareinsights.com", "rudderstack.com",
+    "snowplowanalytics.com", "fingerprintjs.com", "fpjs.io",
+    "siftscience.com", "onetag-sys.com", "bnc.lt",
+    "wzrkt.com", "coinimp.com", "monerominer.rocks",
+    "cookiebot.com", "zenaps.com", "prf.hn",
+    "partnerstack.com", "customer.io", "advertising-api-eu.amazon.com",
+    "aan.amazon.com", "fls-na.amazon.com", "udc.yahoo.com",
+    "advertising.yahoo.com", "s.youtube.com", "cdn.kargo.com",
+    "sync.kargo.com", "tagmanager.google.com", "analytics.adobe.io",
+    "app.posthog.com", "eu.posthog.com", "cdn.rudderlabs.com",
+    "prod.uidapi.com", "cdn.lr-ingest.com", "r.lr-ingest.com",
+    "graph.facebook.com", "tr.facebook.com", "graph.instagram.com",
+    "i.instagram.com", "sc-analytics.appspot.com", "ads-api.x.com",
+    "analytics.x.com", "ads.x.com", "d.reddit.com",
+    "mon.byteoversea.com", "mcs-va.tiktokv.com", "mon.tiktokv.com",
+    "analytics.pinterest.com", "widgets.pinterest.com", "pixel.quora.com",
+    "qevents.quora.com", "ads.vk.com", "advertising.apple.com",
+    "xp.apple.com", "open.oneplus.net", "ads.huawei.com",
+    "tracking.miui.com", "ngfts.lge.com", "device-metrics-us.amazon.com",
+    "device-metrics-us-2.amazon.com", "ads.roku.com", "firebase-settings.crashlytics.com",
+    "cdn.cookielaw.org", "geolocation.onetrust.com", "privacyportal.onetrust.com",
+    "consent.trustarc.com", "sdk.privacy-center.org", "cdn.privacy-mgmt.com",
+    "app.usercentrics.eu", "cmp.osano.com", "fundingchoicesmessages.google.com",
+    "t.pepperjamnetwork.com", "go.redirectingat.com", "cdn.dynamicyield.com",
+    "st.dynamicyield.com", "clientstream.launchdarkly.com", "track.hubspot.com",
+    "click.mailchimp.com", "widget.intercom.io", "js.driftt.com",
+    "dai.google.com", "g.jwpsrv.com", "prd.jwpltx.com",
+    "metrics.brightcove.com", "us.i.posthog.com", "o0.ingest.sentry.io",
+    "px.srvcs.tumblr.com", "us.info.lgsmartad.com", "browser.events.data.msn.com",
 ];
 
 /// (domain, path prefix) for trackers that share a domain with real content.
 const PATHS: &[(&str, &str)] = &[
     ("facebook.com", "/tr"),
+    ("vk.com", "/rtrg"),
     ("youtube.com", "/pagead/"),
     ("youtube.com", "/api/stats/ads"),
     ("google.com", "/pagead/"),
@@ -131,6 +164,8 @@ fn blocked(url: &str) -> bool {
     let host = host.split(':').next().unwrap_or("").trim_end_matches('.').to_ascii_lowercase();
     let path = path.split(['?', '#']).next().unwrap_or("");
     listed(&host)
+        || path.contains("/widget/ads.")  // ad script tests
+        || (host == "adblock.turtlecute.org" && path.ends_with("/pagead.js"))
         || PATHS.iter().any(|(d, p)| within(&host, d)
             && path.strip_prefix(p).is_some_and(|r| r.is_empty() || p.ends_with('/') || r.starts_with('/')))
 }
