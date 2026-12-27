@@ -191,6 +191,8 @@ static void create(int id) {
             ctl->put_ZoomFactor(v.zoom);
             v.web->Navigate(v.url.c_str());
             layout();
+            static bool started = false;  // once, so a new tab never steals the address bar's focus
+            if (!started && id == g_active) { started = true; focus_tab(); }
             return S_OK;
         }).Get());
 }
@@ -309,6 +311,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_APP) { core_event((const char*)l); return 0; }
     if (m == WM_APP + 2) { back_menu(); return 0; }
     if (m == WM_APP + 3) { tab_menu((int)w); return 0; }
+    if (m == WM_SETFOCUS) { focus_tab(); return 0; }  // also after Alt+Tab or a click on the frame
     if (m == WM_APP + 1) { command(w); return 0; }
     if (m == WM_TIMER) { sleep_tabs(false); return 0; }
     if (m == WM_DESTROY) { PostQuitMessage(0); return 0; }
