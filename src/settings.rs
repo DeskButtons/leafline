@@ -1,8 +1,9 @@
 //! %APPDATA%\Leafline\settings.json and the data behind the Settings view.
 use std::{cell::RefCell, collections::BTreeMap, ffi::{c_char, CStr, CString}, fs, path::PathBuf};
 
-const DEFAULTS: [(&str, &str); 6] =
-    [("engine", "duckduckgo"), ("theme", "dark"), ("sleep", "300"), ("compact", "0"), ("blocker", "1"), ("awake", "")];
+const DEFAULTS: [(&str, &str); 8] =
+    [("engine", "duckduckgo"), ("theme", "dark"), ("sleep", "300"), ("compact", "0"), ("blocker", "1"), ("awake", ""),
+     ("float", "1"), ("nofloat", "")]; // float: 0 off, 1 tabs, 2 tabs and apps
 
 fn file() -> PathBuf {
     PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("Leafline").join("settings.json")
@@ -59,8 +60,17 @@ pub extern "C" fn setting(key: *const c_char) -> i32 {
 /// 1 if the page's domain, or a parent of it, is on the keep-awake list.
 #[no_mangle]
 pub extern "C" fn keep_awake(url: *const c_char) -> i32 {
-    let Some(host) = crate::hidden::host(&unsafe { text(url) }) else { return 0 };
-    get("awake").split_whitespace()
+    listed("awake", &unsafe { text(url) })
+}
+
+#[no_mangle]
+pub extern "C" fn float_blocked(url: *const c_char) -> i32 {
+    listed("nofloat", &unsafe { text(url) })
+}
+
+fn listed(key: &str, url: &str) -> i32 {
+    let Some(host) = crate::hidden::host(url) else { return 0 };
+    get(key).split_whitespace()
         .any(|d| host.strip_suffix(d).is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))) as i32
 }
 
@@ -68,7 +78,15 @@ pub extern "C" fn keep_awake(url: *const c_char) -> i32 {
 pub extern "C" fn setting_set(key: *const c_char, value: *const c_char) {
     let (key, value) = unsafe { (text(key), text(value)) };
     if key == "clear" { crate::hidden::clear(&value); return; }
-    let list = key == "awake";  // space-separated domains
+    let (key, value) = if key == "floatsite" {  // turn floating off or on for this page's site
+        let Some(host) = crate::hidden::host(&value) else { return };
+        let mut sites: Vec<String> = get("nofloat").split_whitespace().map(String::from).collect();
+        let before = sites.len();
+        sites.retain(|s| *s != host);
+        if sites.len() == before { sites.push(host); }
+        ("nofloat".to_string(), sites.join(" "))
+    } else { (key, value) };
+    let list = key == "awake" || key == "nofloat";  // space-separated domains
     let safe = value.bytes().all(|b| b.is_ascii_alphanumeric() || (list && matches!(b, b'.' | b'-' | b' ')));
     if !safe || !DEFAULTS.iter().any(|d| d.0 == key) { return; }
     SET.with(|s| s.borrow_mut().insert(key, value));

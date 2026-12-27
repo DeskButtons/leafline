@@ -40,6 +40,7 @@ extern "C" void history_del(const char* lines);
 extern "C" void history_clear();
 extern "C" const char* history_recent();
 extern "C" int keep_awake(const char* url);
+extern "C" int float_blocked(const char* url);
 
 static std::wstring wide(const char* s) {
     int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, nullptr, 0);
@@ -128,6 +129,9 @@ static void shortcuts(ICoreWebView2Controller* ctl) {
                 a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP + 1, key, 0); return S_OK;
             }
             bool shift = GetKeyState(VK_SHIFT) & 0x8000, alt = GetKeyState(VK_MENU) & 0x8000;
+            if (key == 'P' && shift) {
+                a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP + 1, 'F', 0); return S_OK;
+            }
             if (key == 'S' && shift) {
                 a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP + 1, 'P', 0); return S_OK;
             }
@@ -209,7 +213,7 @@ extern "C" void host_show(int id) {
     if (old != g_tabs.end()) old->second.seen = GetTickCount64();  // idle time starts now
     if (id == g_split) g_split = g_tabs.count(g_active) && g_active != id ? g_active : 0;
     g_active = id;
-    if (left != id && left != g_split) float_video(left);  // before it gets hidden
+    if (left != id && left != g_split) float_video(left, false);  // before it gets hidden
     land_video(id);
     bool was_settings = g_show_settings;
     g_show_settings = false;
@@ -315,6 +319,9 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_APP + 2) { back_menu(); return 0; }
     if (m == WM_APP + 3) { tab_menu((int)w); return 0; }
     if (m == WM_SETFOCUS) { focus_tab(); return 0; }  // also after Alt+Tab or a click on the frame
+    if (m == WM_ACTIVATEAPP && setting("float") == 2) {  // leaving or returning to Leafline
+        if (w) land_video(g_active); else float_video(g_active, false);
+    }
     if (m == WM_APP + 1) { command(w); return 0; }
     if (m == WM_TIMER) { sleep_tabs(false); return 0; }
     if (m == WM_DESTROY) { PostQuitMessage(0); return 0; }

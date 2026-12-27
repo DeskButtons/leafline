@@ -84,6 +84,7 @@ static void back_menu() {
     std::wstring text = wide(history_recent());
     std::vector<std::wstring> urls;
     theme_menus();
+    theme_menus();
     HMENU menu = CreatePopupMenu();
     for (size_t start = 0, end; (end = text.find(L'\n', start)) != std::wstring::npos; start = end + 1) {
         std::wstring line = text.substr(start, end - start);
@@ -100,13 +101,27 @@ static void back_menu() {
     if (pick) emit(L"go " + urls[pick - 1]);
 }
 
+// Makes native popup menus follow the theme. Windows has no documented call for this
+// (uxtheme ordinals 135 and 136, Windows 10 1903+); if missing, menus simply stay light.
+static void theme_menus() {
+    static HMODULE ux = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!ux) return;
+    auto mode = (int(WINAPI*)(int))GetProcAddress(ux, MAKEINTRESOURCEA(135));
+    auto flush = (void(WINAPI*)())GetProcAddress(ux, MAKEINTRESOURCEA(136));
+    if (mode) mode(setting("light") ? 3 : 2);  // 2 = dark, 3 = light
+    if (flush) flush();
+}
+
 // Right-click menu for a tab. Native, so the compact sidebar can't clip it.
 static void tab_menu(int id) {
     auto it = g_tabs.find(id);
     if (it == g_tabs.end()) return;
     theme_menus();
+    theme_menus();
     HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, 1, L"Open in Split View");
+    std::string address = it->second.web ? utf8(source(it->second.web.Get())) : utf8(it->second.url);
+    AppendMenuW(menu, float_blocked(address.c_str()) ? MF_STRING | MF_CHECKED : MF_STRING, 5, L"Don't Float Videos Here");
     AppendMenuW(menu, MF_STRING, 2, it->second.muted ? L"Unmute Tab" : L"Mute Tab");
     AppendMenuW(menu, MF_STRING, 4, it->second.pinned ? L"Unpin Tab" : L"Pin Tab");
     AppendMenuW(menu, it->second.pinned ? MF_STRING | MF_GRAYED : MF_STRING, 3, L"Close Tab");
@@ -118,6 +133,7 @@ static void tab_menu(int id) {
     if (pick == 1) split_with(id);
     else if (pick == 2) { it->second.muted = !it->second.muted; apply_mute(it->second); mark_audio(); }
     else if (pick == 3) emit(L"close " + std::to_wstring(id));
+    else if (pick == 5) { setting_set("floatsite", address.c_str()); settings_state(); }
     else if (pick == 4) emit(L"pin " + std::to_wstring(id));
 }
 
@@ -173,6 +189,7 @@ static void zoom(WPARAM key) {
 static void command(WPARAM key) {
     if (key == 'H' || key == 'R') { if (!g_show_settings) page_tool(key); }
     else if (key == VK_OEM_PLUS || key == VK_ADD || key == VK_OEM_MINUS || key == VK_SUBTRACT || key == '0' || key == VK_NUMPAD0) zoom(key);
+    else if (key == 'F') float_video(g_active, true);
     else if (key == 'P') screenshot();
     else if (key == 'S') set("compact", setting("compact") ? "0" : "1");
     else if (key == VK_OEM_COMMA) toggle_settings();

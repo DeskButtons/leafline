@@ -280,10 +280,19 @@ static void run_as_user(int id, const wchar_t* script) {
     it->second.web->CallDevToolsProtocolMethod(L"Runtime.evaluate", params.c_str(), nullptr);
 }
 
-static void float_video(int id) {
-    run_as_user(id, L"(()=>{if(document.pictureInPictureElement)return;"
-        L"const v=[...document.querySelectorAll('video')].find(v=>!v.paused&&!v.muted&&v.offsetWidth>200);"
-        L"if(v)v.requestPictureInPicture().then(()=>window.__lfPip=true).catch(()=>{})})()");
+// `manual` is Ctrl+Shift+P: it works on any video, ignores the settings, and toggles.
+static void float_video(int id, bool manual) {
+    auto it = g_tabs.find(id);
+    if (it == g_tabs.end() || !it->second.web) return;
+    if (!manual && (!setting("float") || float_blocked(utf8(source(it->second.web.Get())).c_str()))) return;
+    std::wstring script = manual
+        ? L"(()=>{if(document.pictureInPictureElement){document.exitPictureInPicture();return}"
+          L"const v=[...document.querySelectorAll('video')].sort((a,b)=>b.offsetWidth-a.offsetWidth)[0];"
+          L"if(v)v.requestPictureInPicture().catch(()=>{})})()"
+        : L"(()=>{if(document.pictureInPictureElement)return;"
+          L"const v=[...document.querySelectorAll('video')].find(v=>!v.paused&&!v.muted&&v.offsetWidth>200);"
+          L"if(v)v.requestPictureInPicture().then(()=>window.__lfPip=true).catch(()=>{})})()";
+    run_as_user(id, script.c_str());
 }
 
 // Brings back only a window that float_video opened.

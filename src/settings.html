@@ -10,6 +10,8 @@ p{display:flex;justify-content:space-between;align-items:center;gap:16px;border-
 input{width:20px;height:20px;accent-color:#4c9a6a}
 :root{color-scheme:dark}.light{color-scheme:light}
 input[type=search],input[type=text]{height:auto;padding:7px 12px;box-sizing:border-box;background:var(--card);color:var(--ink);border:0;border-radius:8px;font:inherit}
+:root{color-scheme:dark}.light{color-scheme:light}
+input[type=search],input[type=text]{height:auto;padding:7px 12px;box-sizing:border-box;background:var(--card);color:var(--ink);border:0;border-radius:8px;font:inherit}
 </style>
 <nav></nav><main></main>
 <script>
@@ -35,10 +37,10 @@ function draw(){
   const pages=[
     ()=>[row('Search engine',select('engine',[['duckduckgo','DuckDuckGo'],['google','Google'],['brave','Brave Search'],['startpage','Startpage']])),row('Default browser',button('Set as Default Browser','default'))],
     ()=>[row('Theme',select('theme',[['dark','Dark'],['light','Light']])),row('Compact sidebar (Ctrl+S)',toggle('compact'))],
-    ()=>[row('Sleep inactive tabs after',select('sleep',[['60','1 min'],['300','5 min'],['900','15 min'],['0','Never']])),row('Free memory',button('Sleep Inactive Tabs Now','sleepnow')),...awake()],
+    ()=>[row('Sleep inactive tabs after',select('sleep',[['60','1 min'],['300','5 min'],['900','15 min'],['0','Never']])),row('Free memory',button('Sleep Inactive Tabs Now','sleepnow')),row('Floating video',select('float',[['1','When I switch tabs'],['2','When I switch tabs or apps'],['0','Off']])),...awake()],
     ()=>[row('Block ads and trackers',toggle('blocker')),row('Cookies, cache, site data and history',button('Clear Session & Cache','clearcache','This signs you out and deletes history and zoom levels. Continue?')),
       el('h3',{textContent:'Sites with hidden elements'}),...(s.hidden.length?s.hidden.map(d=>row(d,button('Clear Rules','set clear '+d))):[row('None yet')])],
-    ()=>[['Ctrl+T','New tab'],['Ctrl+Shift+T','Reopen closed tab'],['Ctrl+W','Close tab'],['Ctrl+L','Address bar'],['Ctrl+S','Compact sidebar'],['Ctrl+Alt+N','Split view'],['Ctrl+Shift+H','Hide element'],['Ctrl+Shift+R','Reader mode'],['Ctrl+,','Settings'],['Ctrl+F','Find on page'],['Ctrl+Shift+S','Screenshot'],['Ctrl + / - / 0','Zoom']].map(([k,t])=>row(t,el('kbd',{textContent:k}))),
+    ()=>[['Ctrl+T','New tab'],['Ctrl+Shift+T','Reopen closed tab'],['Ctrl+W','Close tab'],['Ctrl+L','Address bar'],['Ctrl+S','Compact sidebar'],['Ctrl+Alt+N','Split view'],['Ctrl+Shift+H','Hide element'],['Ctrl+Shift+R','Reader mode'],['Ctrl+,','Settings'],['Ctrl+F','Find on page'],['Ctrl+Shift+S','Screenshot'],['Ctrl+Shift+P','Float video'],['Ctrl + / - / 0','Zoom']].map(([k,t])=>row(t,el('kbd',{textContent:k}))),
     ()=>{const list=el('div',{}),boxes=()=>[...list.querySelectorAll('input')],
       all=el('input',{type:'checkbox',onchange:()=>boxes().forEach(b=>b.checked=all.checked)}),
       show=()=>{all.checked=false;list.replaceChildren(...past.filter(([u,t])=>(u+' '+t).toLowerCase().includes(find.toLowerCase())).slice(0,200).map(([u,t])=>row(el('label',{style:'flex:1;min-width:0;overflow-wrap:anywhere'},el('input',{type:'checkbox',value:u+'\t'+t}),' ',el('span',{textContent:t||u,title:u})),button('Open','open '+u))))};
