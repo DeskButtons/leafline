@@ -12,8 +12,8 @@ input{width:20px;height:20px;accent-color:#4c9a6a}
 <nav></nav><main></main>
 <script>
 const nav=document.querySelector('nav'),main=document.querySelector('main'),send=m=>chrome.webview.postMessage(m);
-const tabs=['General','Appearance','Tabs & Performance','Privacy & Blocker','Shortcuts','History'];
-let tab=0,s={hidden:[]},past=[],find='';
+const tabs=['General','Appearance','Tabs & Performance','Privacy & Blocker','Shortcuts','History','Extensions'];
+let tab=0,s={hidden:[]},past=[],find='',ext={ext:[],note:''};
 const el=(tag,props,...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
 const row=(label,control)=>el('p',{},label,control||'');
 const button=(text,msg,ask)=>el('button',{textContent:text,onclick:()=>{if(!ask||confirm(ask))send(msg)}});
@@ -29,7 +29,7 @@ function awake(){
 }
 function draw(){
   document.documentElement.className=s.theme;
-  nav.replaceChildren(...tabs.map((t,i)=>el('button',{textContent:t,className:i===tab?'on':'',onclick:()=>{tab=i;if(i===5)send('history');draw()}})),button('× Close','settings'));
+  nav.replaceChildren(...tabs.map((t,i)=>el('button',{textContent:t,className:i===tab?'on':'',onclick:()=>{tab=i;if(i===5)send('history');if(i===6)send('ext list');draw()}})),button('× Close','settings'));
   const pages=[
     ()=>[row('Search engine',select('engine',[['duckduckgo','DuckDuckGo'],['google','Google'],['brave','Brave Search'],['startpage','Startpage']])),row('Default browser',button('Set as Default Browser','default'))],
     ()=>[row('Theme',select('theme',[['dark','Dark'],['light','Light']])),row('Compact sidebar (Ctrl+S)',toggle('compact'))],
@@ -43,9 +43,12 @@ function draw(){
       list.onchange=()=>{all.checked=boxes().every(b=>b.checked)};
       const remove=el('button',{textContent:'Delete Selected',onclick:()=>{const picked=boxes().filter(b=>b.checked).map(b=>b.value);if(picked.length)send('history_del '+picked.join('\n'))}});
       show();return[el('input',{type:'search',value:find,placeholder:'Filter history',style:'width:100%',oninput:e=>{find=e.target.value;show()}}),
-        row(el('label',{},all,' Select All'),el('span',{},remove,' ',button('Clear All History','history_clear','Delete all browsing history?'))),list]}];
+        row(el('label',{},all,' Select All'),el('span',{},remove,' ',button('Clear All History','history_clear','Delete all browsing history?'))),list]},
+    ()=>[row('Pick a .zip, or manifest.json inside a folder',button('Add Extension…','ext add')),el('small',{textContent:'Extensions can read the pages you visit. Only add ones you trust.'}),
+      ...(ext.note?[row(ext.note)]:[]),...ext.ext.map(x=>{const box=el('input',{type:'checkbox',checked:x.enabled,onchange:()=>send('ext '+(box.checked?'on ':'off ')+x.id)});
+        return row(el('label',{},box,' ',x.name),el('span',{},...(x.options?[button('Options','ext opt '+x.id),' ']:[]),button('Remove','ext del '+x.id,'Remove this extension?')))})]];
   main.replaceChildren(el('h2',{textContent:tabs[tab]}),...pages[tab]());
 }
-chrome.webview.addEventListener('message',e=>{if(e.data.history)past=e.data.history;else s=e.data;draw()});
+chrome.webview.addEventListener('message',e=>{if(e.data.history)past=e.data.history;else if(e.data.ext)ext=e.data;else s=e.data;draw()});
 send('state');
 </script>

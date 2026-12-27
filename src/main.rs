@@ -134,6 +134,7 @@ pub extern "C" fn core_event(msg: *const c_char) {
         "new" => { open(&settings::home_url()); unsafe { host_focus_address() } }
         "popup" if arg.starts_with("http") => open(arg),
         "sel" => select(num),
+        "extpage" if arg.starts_with("chrome-extension://") => open(arg),
         "reopen" => if let Some(url) = STATE.with(|s| s.borrow_mut().closed.pop()) { open(&url) },
         "forget" => STATE.with(|s| s.borrow_mut().closed.clear()),
         "close" => close(num),

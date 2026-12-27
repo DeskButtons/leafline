@@ -5,10 +5,15 @@
 #include <map>
 #include <string>
 #include <vector>
+#include <filesystem>
+#include <fstream>
+#include <thread>
 #include <shellapi.h>
+#include <shobjidl.h>
 #include <shlobj.h>
 #include <shlwapi.h>
 #include "WebView2.h"
+#include "WebView2EnvironmentOptions.h"
 
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
@@ -295,6 +300,18 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_APP) { core_event((const char*)l); return 0; }
     if (m == WM_APP + 2) { back_menu(); return 0; }
     if (m == WM_APP + 3) { tab_menu((int)w); return 0; }
+    if (m == WM_APP + 5) {
+        Installed* result = (Installed*)l;
+        ext_installed(*result);
+        delete result;
+        return 0;
+    }
+    if (m == WM_APP + 4) {
+        std::wstring* command = (std::wstring*)l;
+        ext_command(*command);
+        delete command;
+        return 0;
+    }
     if (m == WM_APP + 1) { command(w); return 0; }
     if (m == WM_TIMER) { sleep_tabs(false); return 0; }
     if (m == WM_DESTROY) { PostQuitMessage(0); return 0; }
@@ -325,7 +342,10 @@ extern "C" int host_run(const char* data_dir, const char* ui_html) {
     ShowWindow(g_wnd, SW_SHOWDEFAULT);
     SetTimer(g_wnd, 1, 30000, nullptr);
 
-    HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, wide(data_dir).c_str(), nullptr,
+    auto env_options = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
+    ComPtr<ICoreWebView2EnvironmentOptions6> options6;
+    if (SUCCEEDED(env_options.As(&options6))) options6->put_AreBrowserExtensionsEnabled(TRUE);
+    HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, wide(data_dir).c_str(), env_options.Get(),
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [](HRESULT res, ICoreWebView2Environment* env) -> HRESULT {
                 if (FAILED(res) || !env) {
