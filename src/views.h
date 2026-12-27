@@ -64,10 +64,22 @@ static void set(const std::string& key, const std::string& value) {
 }
 
 // Messages from the sidebar and Settings only. Anything unknown goes to Rust.
+// Makes native popup menus follow the theme. Windows has no documented call for this
+// (uxtheme ordinals 135 and 136, Windows 10 1903+); if missing, menus simply stay light.
+static void theme_menus() {
+    static HMODULE ux = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!ux) return;
+    auto mode = (int(WINAPI*)(int))GetProcAddress(ux, MAKEINTRESOURCEA(135));
+    auto flush = (void(WINAPI*)())GetProcAddress(ux, MAKEINTRESOURCEA(136));
+    if (mode) mode(setting("light") ? 3 : 2);  // 2 = dark, 3 = light
+    if (flush) flush();
+}
+
 // Native popup, so it isn't clipped by a narrow sidebar.
 static void back_menu() {
     std::wstring text = wide(history_recent());
     std::vector<std::wstring> urls;
+    theme_menus();
     HMENU menu = CreatePopupMenu();
     for (size_t start = 0, end; (end = text.find(L'\n', start)) != std::wstring::npos; start = end + 1) {
         std::wstring line = text.substr(start, end - start);
@@ -88,6 +100,7 @@ static void back_menu() {
 static void tab_menu(int id) {
     auto it = g_tabs.find(id);
     if (it == g_tabs.end()) return;
+    theme_menus();
     HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, 1, L"Open in Split View");
     AppendMenuW(menu, MF_STRING, 2, it->second.muted ? L"Unmute Tab" : L"Mute Tab");
