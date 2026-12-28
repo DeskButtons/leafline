@@ -16,8 +16,8 @@ input[type=search],input[type=text]{height:auto;padding:7px 12px;box-sizing:bord
 <nav></nav><main></main>
 <script>
 const nav=document.querySelector('nav'),main=document.querySelector('main'),send=m=>chrome.webview.postMessage(m);
-const tabs=['General','Appearance','Tabs & Performance','Privacy & Blocker','Shortcuts','History'];
-let tab=0,s={hidden:[]},past=[],find='';
+const tabs=['General','Appearance','Tabs & Performance','Privacy & Blocker','Shortcuts','History','Bookmarks'];
+let tab=0,s={hidden:[]},past=[],find='',marks=[];
 const el=(tag,props,...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
 const row=(label,control)=>el('p',{},label,control||'');
 const button=(text,msg,ask)=>el('button',{textContent:text,onclick:()=>{if(!ask||confirm(ask))send(msg)}});
@@ -33,23 +33,24 @@ function awake(){
 }
 function draw(){
   document.documentElement.className=s.theme;
-  nav.replaceChildren(...tabs.map((t,i)=>el('button',{textContent:t,className:i===tab?'on':'',onclick:()=>{tab=i;if(i===5)send('history');draw()}})),button('× Close','settings'));
+  nav.replaceChildren(...tabs.map((t,i)=>el('button',{textContent:t,className:i===tab?'on':'',onclick:()=>{tab=i;if(i===5)send('history');if(i===6)send('bookmarks');draw()}})),button('× Close','settings'));
   const pages=[
     ()=>[row('Search engine',select('engine',[['duckduckgo','DuckDuckGo'],['google','Google'],['brave','Brave Search'],['startpage','Startpage']])),row('Default browser',button('Set as Default Browser','default'))],
     ()=>[row('Theme',select('theme',[['dark','Dark'],['light','Light']])),row('Compact sidebar (Ctrl+S)',toggle('compact'))],
     ()=>[row('Sleep inactive tabs after',select('sleep',[['60','1 min'],['300','5 min'],['900','15 min'],['0','Never']])),row('Free memory',button('Sleep Inactive Tabs Now','sleepnow')),row('Floating video',select('float',[['1','When I switch tabs'],['2','When I switch tabs or apps'],['0','Off']])),...awake()],
     ()=>[row('Block ads and trackers',toggle('blocker')),row('Cookies, cache, site data and history',button('Clear Session & Cache','clearcache','This signs you out and deletes history and zoom levels. Continue?')),
       el('h3',{textContent:'Sites with hidden elements'}),...(s.hidden.length?s.hidden.map(d=>row(d,button('Clear Rules','set clear '+d))):[row('None yet')])],
-    ()=>[['Ctrl+T','New tab'],['Ctrl+Shift+N','New private tab'],['Ctrl+Shift+T','Reopen closed tab'],['Ctrl+W','Close tab'],['Ctrl+L','Address bar'],['Ctrl+S','Compact sidebar'],['Ctrl+Alt+N','Split view'],['Ctrl+Shift+H','Hide element'],['Ctrl+Shift+R','Reader mode'],['Ctrl+,','Settings'],['Ctrl+F','Find on page'],['Ctrl+Shift+S','Screenshot'],['Ctrl+Shift+P','Float video'],['Ctrl + / - / 0','Zoom']].map(([k,t])=>row(t,el('kbd',{textContent:k}))),
+    ()=>[['Ctrl+T','New tab'],['Ctrl+D','Bookmark page'],['Ctrl+Shift+N','New private tab'],['Ctrl+Shift+T','Reopen closed tab'],['Ctrl+W','Close tab'],['Ctrl+L','Address bar'],['Ctrl+S','Compact sidebar'],['Ctrl+Alt+N','Split view'],['Ctrl+Shift+H','Hide element'],['Ctrl+Shift+R','Reader mode'],['Ctrl+,','Settings'],['Ctrl+F','Find on page'],['Ctrl+Shift+S','Screenshot'],['Ctrl+Shift+P','Float video'],['Ctrl + / - / 0','Zoom']].map(([k,t])=>row(t,el('kbd',{textContent:k}))),
     ()=>{const list=el('div',{}),boxes=()=>[...list.querySelectorAll('input')],
       all=el('input',{type:'checkbox',onchange:()=>boxes().forEach(b=>b.checked=all.checked)}),
       show=()=>{all.checked=false;list.replaceChildren(...past.filter(([u,t])=>(u+' '+t).toLowerCase().includes(find.toLowerCase())).slice(0,200).map(([u,t])=>row(el('label',{style:'flex:1;min-width:0;overflow-wrap:anywhere'},el('input',{type:'checkbox',value:u+'\t'+t}),' ',el('span',{textContent:t||u,title:u})),button('Open','open '+u))))};
       list.onchange=()=>{all.checked=boxes().every(b=>b.checked)};
       const remove=el('button',{textContent:'Delete Selected',onclick:()=>{const picked=boxes().filter(b=>b.checked).map(b=>b.value);if(picked.length)send('history_del '+picked.join('\n'))}});
       show();return[el('input',{type:'search',value:find,placeholder:'Filter history',style:'width:100%',oninput:e=>{find=e.target.value;show()}}),
-        row(el('label',{},all,' Select All'),el('span',{},remove,' ',button('Clear All History','history_clear','Delete all browsing history?'))),list]}];
+        row(el('label',{},all,' Select All'),el('span',{},remove,' ',button('Clear All History','history_clear','Delete all browsing history?'))),list]},
+    ()=>marks.length?marks.map(([u,t])=>row(el('span',{textContent:t||u,title:u,style:'flex:1;min-width:0;overflow-wrap:anywhere'}),el('span',{},button('Open','open '+u),' ',button('Remove','bm_del '+u)))):[row('No bookmarks yet. Press Ctrl+D on a page.')]];
   main.replaceChildren(el('h2',{textContent:tabs[tab]}),...pages[tab]());
 }
-chrome.webview.addEventListener('message',e=>{if(e.data.history)past=e.data.history;else s=e.data;draw()});
+chrome.webview.addEventListener('message',e=>{if(e.data.history)past=e.data.history;else if(e.data.marks)marks=e.data.marks;else s=e.data;draw()});
 send('state');
 </script>

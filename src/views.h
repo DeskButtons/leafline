@@ -142,6 +142,10 @@ static void ui_message(const std::wstring& m) {
         auto it = g_tabs.find(g_active);
         if (it != g_tabs.end() && it->second.web) it->second.web->Stop();
     }
+    else if (m == L"bookmarks" || m.rfind(L"bm_del ", 0) == 0) {
+        if (m[2] == L'_') bookmark_toggle(utf8(m.substr(7)).c_str(), "");  // it exists, so this removes it
+        if (g_settings.web) g_settings.web->PostWebMessageAsJson(wide(bookmarks_json()).c_str());
+    }
     else if (m == L"history") history_state();
     else if (m.rfind(L"history_del ", 0) == 0) { history_del(utf8(m.substr(12)).c_str()); history_state(); }
     else if (m == L"history_clear") { history_clear(); history_state(); }
@@ -175,9 +179,20 @@ static void zoom(WPARAM key) {
     if (!it->second.secret) zoom_set(utf8(source(it->second.web.Get())).c_str(), z);
 }
 
+static void bookmark_page() {
+    auto it = g_tabs.find(g_active);
+    if (g_show_settings || it == g_tabs.end() || !it->second.web) return;
+    LPWSTR title = nullptr; it->second.web->get_DocumentTitle(&title);
+    std::string url = utf8(source(it->second.web.Get()));
+    if (url.rfind("http", 0) == 0)
+        note(bookmark_toggle(url.c_str(), utf8(title ? title : L"").c_str()) ? L"Bookmarked" : L"Bookmark removed");
+    CoTaskMemFree(title);
+}
+
 static void command(WPARAM key) {
     if (key == 'H' || key == 'R') { if (!g_show_settings) page_tool(key); }
     else if (key == VK_OEM_PLUS || key == VK_ADD || key == VK_OEM_MINUS || key == VK_SUBTRACT || key == '0' || key == VK_NUMPAD0) zoom(key);
+    else if (key == 'D') bookmark_page();
     else if (key == 'F') float_video(g_active, true);
     else if (key == 'P') screenshot();
     else if (key == 'S') set("compact", setting("compact") ? "0" : "1");

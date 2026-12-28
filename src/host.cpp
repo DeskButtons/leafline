@@ -38,6 +38,8 @@ extern "C" void zoom_set(const char* url, double zoom);
 extern "C" void store_clear();
 extern "C" void history_del(const char* lines);
 extern "C" void history_clear();
+extern "C" int bookmark_toggle(const char* url, const char* title);
+extern "C" const char* bookmarks_json();
 extern "C" const char* history_recent();
 extern "C" int keep_awake(const char* url);
 extern "C" int float_blocked(const char* url);
@@ -134,6 +136,9 @@ static void shortcuts(ICoreWebView2Controller* ctl) {
             }
             if (key == 'N' && shift && !alt) {
                 a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP, 0, (LPARAM)"private"); return S_OK;
+            }
+            if (key == 'D' && !shift && !alt) {
+                a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP + 1, 'D', 0); return S_OK;
             }
             if (key == 'S' && shift) {
                 a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP + 1, 'P', 0); return S_OK;

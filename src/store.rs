@@ -110,3 +110,29 @@ pub extern "C" fn store_clear() {
     ZOOM.with(|z| z.borrow_mut().clear());
     let _ = fs::remove_file(path("zoom.txt"));
 }
+
+/// Adds the page to bookmarks.txt, or removes it if it is already there. Returns 1 when added.
+#[no_mangle]
+pub extern "C" fn bookmark_toggle(url: *const c_char, title: *const c_char) -> i32 {
+    let (url, title) = unsafe { (text(url), text(title)) };
+    if !url.starts_with("http") || url.contains(['\t', '\n']) { return 0; }
+    let mut list = read("bookmarks.txt");
+    let before = list.len();
+    list.retain(|l| l.split('\t').next() != Some(url.as_str()));
+    let added = list.len() == before;
+    if added { list.push(format!("{url}\t{}", title.replace(['\t', '\r', '\n'], " "))); }
+    let _ = fs::write(path("bookmarks.txt"), list.join("\n"));
+    added as i32
+}
+
+#[no_mangle]
+pub extern "C" fn bookmarks_json() -> *const c_char {
+    let rows = read("bookmarks.txt").iter().map(|l| {
+        let (url, title) = l.split_once('\t').unwrap_or((l, ""));
+        format!("[{},{}]", json_str(url), json_str(title))
+    }).collect::<Vec<_>>().join(",");
+    OUT.with(|o| {
+        *o.borrow_mut() = CString::new(format!("{{\"marks\":[{rows}]}}")).unwrap_or_default();
+        o.borrow().as_ptr()
+    })
+}

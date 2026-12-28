@@ -113,7 +113,9 @@ function lfSleep(ids) {
   for (const row of tabs.children) row.classList.toggle('asleep', sleeping.has(+row.dataset.id));
 }
 function lfNote(text, done) {
-  note.textContent = '⬇ ' + text; note.title = text + ' (open Downloads)'; note.hidden = false;
+  const mark = text.startsWith('Bookmark');
+  note.dataset.c = mark ? 'noop' : 'downloads';
+  note.textContent = (mark ? '★ ' : '⬇ ') + text; note.title = mark ? text : text + ' (open Downloads)'; note.hidden = false;
   clearTimeout(noteTimer);
   if (done) noteTimer = setTimeout(() => note.hidden = true, 8000);
 }
