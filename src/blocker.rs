@@ -174,3 +174,28 @@ fn blocked(url: &str) -> bool {
 pub extern "C" fn should_block(url: *const c_char) -> i32 {
     blocked(&unsafe { CStr::from_ptr(url) }.to_string_lossy()) as i32
 }
+
+/// The address without click trackers (fbclid, gclid, utm_…), or None if it has none.
+fn without_trackers(url: &str) -> Option<String> {
+    const TRACKERS: &[&str] = &["fbclid", "gclid", "dclid", "gbraid", "wbraid", "msclkid", "yclid",
+        "mc_eid", "igshid", "twclid", "ttclid", "_hsenc", "_hsmi"];
+    if !url.starts_with("http") { return None; }
+    let (rest, fragment) = url.split_at(url.find('#').unwrap_or(url.len()));
+    let (base, query) = rest.split_once('?')?;
+    let kept: Vec<&str> = query.split('&').filter(|pair| {
+        let name = pair.split('=').next().unwrap_or("");
+        !name.starts_with("utm_") && !TRACKERS.contains(&name)
+    }).collect();
+    if kept.len() == query.split('&').count() { return None; }
+    let mark = if kept.is_empty() { "" } else { "?" };
+    Some(format!("{base}{mark}{}{fragment}", kept.join("&")))
+}
+
+/// Cleaned address, or an empty string when nothing changed. Valid until the next call.
+#[no_mangle]
+pub extern "C" fn clean_url(url: *const c_char) -> *const c_char {
+    thread_local!(static OUT: std::cell::RefCell<std::ffi::CString> = Default::default());
+    let url = unsafe { CStr::from_ptr(url) }.to_string_lossy();
+    let clean = without_trackers(&url).unwrap_or_default();
+    OUT.with(|o| { *o.borrow_mut() = std::ffi::CString::new(clean).unwrap_or_default(); o.borrow().as_ptr() })
+}

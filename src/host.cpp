@@ -38,6 +38,7 @@ extern "C" void zoom_set(const char* url, double zoom);
 extern "C" void store_clear();
 extern "C" void history_del(const char* lines);
 extern "C" void history_clear();
+extern "C" const char* clean_url(const char* url);
 extern "C" int bookmark_toggle(const char* url, const char* title);
 extern "C" const char* bookmarks_json();
 extern "C" const char* history_recent();

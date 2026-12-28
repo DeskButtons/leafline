@@ -312,6 +312,15 @@ static void attach_features(int id) {
     web->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>(
         [id](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* a) -> HRESULT {
             LPWSTR s = nullptr; a->get_Uri(&s);
+            auto it = g_tabs.find(id);
+            if (s && it != g_tabs.end() && it->second.web && (setting("blocker") || it->second.secret)) {
+                std::wstring clean = wide(clean_url(utf8(s).c_str()));
+                if (!clean.empty()) {  // start again without the trackers
+                    a->put_Cancel(TRUE);
+                    it->second.web->Navigate(clean.c_str());
+                    CoTaskMemFree(s); return S_OK;
+                }
+            }
             if (s) prepare_rules(id, s);
             CoTaskMemFree(s); return S_OK;
         }).Get(), &t);

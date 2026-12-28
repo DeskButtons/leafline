@@ -206,7 +206,11 @@ pub extern "C" fn core_event(msg: *const c_char) {
                 if STATE.with(|s| s.borrow().tabs.is_empty()) { open(&settings::home_url()); }
             }
         }
-        "new" => { open(&settings::home_url()); unsafe { host_focus_address() } }
+        "new" => {  // from a private tab, the new one is private too
+            let private = STATE.with(|s| s.borrow().tabs.iter().any(|t| t.id == active && t.private));
+            open_tab(&settings::home_url(), private);
+            unsafe { host_focus_address() }
+        }
         "popup" if arg.starts_with("http") => open(arg),
         "sel" => select(num),
         "pin" => pin(num),
