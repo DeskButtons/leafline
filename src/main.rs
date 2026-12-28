@@ -6,6 +6,7 @@ extern "C" {
     fn host_run(data_dir: *const c_char, ui_html: *const c_char) -> i32;
     fn host_open(id: i32, url: *const c_char);
     fn host_private(id: i32);
+    fn host_open_asleep(id: i32, url: *const c_char);
     fn host_show(id: i32);
     fn host_close(id: i32);
     fn host_pin(id: i32, pinned: i32);
@@ -80,7 +81,8 @@ fn sync() {
         let tabs: Vec<String> = s.tabs.iter().map(|t| format!(
             "{{\"id\":{},\"title\":{},\"url\":{},\"icon\":{},\"pinned\":{},\"private\":{}}}",
             t.id, json_str(&t.title), json_str(&t.url), json_str(&t.icon), t.pinned, t.private)).collect();
-        let urls: Vec<&str> = s.tabs.iter().filter(|t| !t.pinned && !t.private).map(|t| t.url.as_str()).collect();
+        let urls: Vec<String> = s.tabs.iter().filter(|t| !t.pinned && !t.private)
+            .map(|t| format!("{}\t{}", t.url, t.title.replace(['\t', '\r', '\n'], " "))).collect();
         (format!("{{\"active\":{},\"tabs\":[{}]}}", s.active, tabs.join(",")), urls.join("\n"))
     });
     unsafe { host_ui(c(&json).as_ptr()) };
@@ -127,26 +129,36 @@ fn pin(id: i32) {
     if let Some(p) = pinned { unsafe { host_pin(id, p as i32) } }
 }
 
-/// Reopens pinned.txt (url, title, icon per line) in its saved order.
-fn restore_pins() {
-    let saved = fs::read_to_string(data_dir().join("pinned.txt")).unwrap_or_default();
-    for line in saved.lines() {
-        let mut parts = line.split('\t');
-        let url = parts.next().unwrap_or("");
-        if !url.starts_with("http") { continue; }
-        open(url);
-        let id = STATE.with(|s| {
-            let mut s = s.borrow_mut();
-            let id = s.active;
-            if let Some(t) = s.tabs.iter_mut().find(|t| t.id == id) {
-                t.title = parts.next().unwrap_or("").into();
-                t.icon = parts.next().unwrap_or("").into();
-                t.pinned = true;
-            }
-            id
-        });
-        unsafe { host_pin(id, 1) };
+/// Adds a saved tab without loading it. It loads the first time it is shown.
+fn restore_tab(url: &str, title: &str, icon: &str, pinned: bool) {
+    if !url.starts_with("http") { return; }
+    let id = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.next += 1;
+        let id = s.next;
+        let title = if title.is_empty() { url } else { title };
+        s.tabs.push(Tab { id, url: url.into(), title: title.into(), icon: icon.into(), pinned, private: false });
+        s.active = id;
+        id
+    });
+    unsafe {
+        host_open_asleep(id, c(url).as_ptr());
+        if pinned { host_pin(id, 1) }
     }
+}
+
+/// Restores pinned.txt, then session.txt. Only the last tab is loaded right away.
+fn restore() {
+    let read = |name| fs::read_to_string(data_dir().join(name)).unwrap_or_default();
+    for (file, pinned) in [("pinned.txt", true), ("session.txt", false)] {
+        for line in read(file).lines() {
+            let mut parts = line.split('\t');
+            let url = parts.next().unwrap_or("");
+            restore_tab(url, parts.next().unwrap_or(""), parts.next().unwrap_or(""), pinned);
+        }
+    }
+    let active = STATE.with(|s| s.borrow().active);
+    if active != 0 { unsafe { host_show(active) } }
 }
 
 /// Writes pinned.txt only when it changes, to spare slow disks.
@@ -190,9 +202,7 @@ pub extern "C" fn core_event(msg: *const c_char) {
     match cmd {
         "ready" => {
             if STATE.with(|s| s.borrow().tabs.is_empty()) {
-                let saved = fs::read_to_string(data_dir().join("session.txt")).unwrap_or_default();
-                restore_pins();
-                for url in saved.lines().filter(|l| l.starts_with("http")) { open(url); }
+                restore();
                 if STATE.with(|s| s.borrow().tabs.is_empty()) { open(&settings::home_url()); }
             }
         }

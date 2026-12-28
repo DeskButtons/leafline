@@ -3,9 +3,7 @@
 :root{--bg:#1d2a22;--card:#2e4034;--ink:#e6efe8}
 .light{--bg:#d5e4d8;--card:#f4f8f4;--ink:#17261d}
 .asleep{opacity:.45;font-style:italic}
-.audio button:first-child::before{content:"🔊 "}
-.muted button:first-child::before{content:"🔇 "}
-.compact .muted button:first-child::before{font-size:9px}
+
 .compact span{display:none}.compact body{padding:6px}.compact nav{flex-direction:column}.compact #a,.compact .tab button+button{display:none}
 .compact button{padding:8px 0;text-align:center}.compact .tab button:first-child{text-align:center;text-overflow:clip;width:44px}
 .compact .tab button:first-child{font-size:14px}
@@ -27,7 +25,7 @@ nav button:disabled{opacity:.35;background:none}
 .ico{display:none}.ico img{width:16px;height:16px;vertical-align:middle}
 .compact header{flex-direction:column;align-items:center}.compact nav{align-items:center}
 .compact .tab button:first-child{font-size:0;height:34px}.compact .ico{display:inline;font-size:14px;font-weight:600}
-.compact .audio button:first-child::before{font-size:9px}
+
 .spin{display:none;width:11px;height:11px;margin-right:6px;vertical-align:-1px;border:2px solid;border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .loading .spin{display:inline-block}.compact .loading .spin{margin:0}.compact .loading .ico{display:none}
@@ -36,7 +34,7 @@ nav button:disabled{opacity:.35;background:none}
 #tabs .tab.pinned button:first-child{font-size:0;text-align:center;padding:0;height:34px;width:40px}
 #tabs .pinned .ico{display:inline;font-size:14px;font-weight:600}#tabs .pinned.on{box-shadow:inset 0 0 0 2px #6fcf97}
 #tabs .pinned .spin{margin:0}#tabs .pinned.loading .ico{display:none}
-#tabs .pinned.audio button::before,#tabs .pinned.muted button::before{font-size:9px}
+
 .compact #tabs .tab.pinned{width:44px}
 :root{color-scheme:dark}.light{color-scheme:light}
 #tabs .tab.pinned{position:relative}
@@ -49,6 +47,11 @@ nav button:disabled{opacity:.35;background:none}
 #tabs .tab.pinned + .tab:not(.pinned){position:relative;margin-top:12px}
 #tabs .tab.pinned + .tab:not(.pinned)::before{content:'';position:absolute;top:-8px;left:0;right:0;height:2px;background:#4cbb7f88}
 .private{outline:2px dashed #9a8cff;outline-offset:-2px}
+#tabs .tab{position:relative}
+#tabs .tab .snd{display:none;padding:0 5px;font-size:12px}
+#tabs .tab.audio .snd,#tabs .tab.muted .snd{display:block}
+#tabs .snd::before{content:'🔊'}#tabs .muted .snd::before{content:'🔇'}
+.compact #tabs .tab .snd,#tabs .tab.pinned .snd{position:absolute;right:0;bottom:0;padding:0 1px;font-size:10px;line-height:14px;background:var(--card)}
 </style>
 <header><button data-c="winmin" title="Minimize">–</button><button data-c="winmax" title="Maximize or restore">□</button><button data-c="winclose" id="x" title="Close">×</button></header>
 <nav><button data-c="back" title="Back">←</button><button data-c="forward" title="Forward">→</button><button data-c="reload" title="Reload">↻</button></nav>
@@ -90,7 +93,10 @@ host.addEventListener('message', ({data}) => {
     spin.className = 'spin';
     main.prepend(spin);
     row.classList.toggle('loading', loading.has(t.id));
-    row.append(main);
+    const snd = button('', 'mute ' + t.id);
+    snd.className = 'snd';
+    snd.title = 'Mute or unmute';
+    row.append(main, snd);
     if (!t.pinned) row.append(button('×', 'close ' + t.id));
     return row;
   }));

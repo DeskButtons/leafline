@@ -149,7 +149,14 @@ static void ui_message(const std::wstring& m) {
     else if (m == L"history") history_state();
     else if (m.rfind(L"history_del ", 0) == 0) { history_del(utf8(m.substr(12)).c_str()); history_state(); }
     else if (m == L"history_clear") { history_clear(); history_state(); }
-    else if (m.rfind(L"open ", 0) == 0) emit(L"popup " + m.substr(5));
+    else if (m.rfind(L"open ", 0) == 0) {  // from a private tab it stays private, as in Chrome
+        auto it = g_tabs.find(g_active);
+        emit((it != g_tabs.end() && it->second.secret ? L"ppopup " : L"popup ") + m.substr(5));
+    }
+    else if (m.rfind(L"mute ", 0) == 0) {
+        auto it = g_tabs.find(_wtoi(m.c_str() + 5));
+        if (it != g_tabs.end()) { it->second.muted = !it->second.muted; apply_mute(it->second); mark_audio(); }
+    }
     else if (m == L"downloads") ShellExecuteW(g_wnd, L"open", L"shell:downloads", nullptr, nullptr, SW_SHOWNORMAL);
     else if (m == L"sleepnow") sleep_tabs(true);
     else if (m == L"default") ShellExecuteW(g_wnd, L"open", L"ms-settings:defaultapps", nullptr, nullptr, SW_SHOWNORMAL);

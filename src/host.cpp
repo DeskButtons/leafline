@@ -218,6 +218,14 @@ static void create(int id) {
 
 extern "C" void host_private(int id) { g_tabs[id].secret = true; }
 
+// A restored tab: no web view until it is first shown.
+extern "C" void host_open_asleep(int id, const char* url) {
+    View& v = g_tabs[id];
+    v.url = wide(url);
+    v.seen = GetTickCount64();
+    v.asleep = true;
+}
+
 extern "C" void host_open(int id, const char* url) {
     g_tabs[id].url = wide(url);
     g_tabs[id].seen = GetTickCount64();
