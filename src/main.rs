@@ -5,6 +5,7 @@ use std::{cell::RefCell, ffi::{c_char, CStr, CString}, fs, path::PathBuf};
 extern "C" {
     fn host_run(data_dir: *const c_char, ui_html: *const c_char) -> i32;
     fn host_open(id: i32, url: *const c_char);
+    fn host_private(id: i32);
     fn host_show(id: i32);
     fn host_close(id: i32);
     fn host_pin(id: i32, pinned: i32);
@@ -19,7 +20,7 @@ mod hidden;
 mod settings;
 mod store;
 
-struct Tab { id: i32, url: String, title: String, icon: String, pinned: bool }
+struct Tab { id: i32, url: String, title: String, icon: String, pinned: bool, private: bool }
 
 #[derive(Default)]
 struct State { tabs: Vec<Tab>, active: i32, next: i32, closed: Vec<String> }
@@ -77,9 +78,9 @@ fn sync() {
     let (json, session) = STATE.with(|s| {
         let s = s.borrow();
         let tabs: Vec<String> = s.tabs.iter().map(|t| format!(
-            "{{\"id\":{},\"title\":{},\"url\":{},\"icon\":{},\"pinned\":{}}}",
-            t.id, json_str(&t.title), json_str(&t.url), json_str(&t.icon), t.pinned)).collect();
-        let urls: Vec<&str> = s.tabs.iter().filter(|t| !t.pinned).map(|t| t.url.as_str()).collect();
+            "{{\"id\":{},\"title\":{},\"url\":{},\"icon\":{},\"pinned\":{},\"private\":{}}}",
+            t.id, json_str(&t.title), json_str(&t.url), json_str(&t.icon), t.pinned, t.private)).collect();
+        let urls: Vec<&str> = s.tabs.iter().filter(|t| !t.pinned && !t.private).map(|t| t.url.as_str()).collect();
         (format!("{{\"active\":{},\"tabs\":[{}]}}", s.active, tabs.join(",")), urls.join("\n"))
     });
     unsafe { host_ui(c(&json).as_ptr()) };
@@ -87,16 +88,22 @@ fn sync() {
     let _ = fs::write(data_dir().join("session.txt"), session);
 }
 
-fn open(url: &str) {
+fn open(url: &str) { open_tab(url, false) }
+
+fn open_tab(url: &str, private: bool) {
     let id = STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.next += 1;
         let id = s.next;
-        s.tabs.push(Tab { id, url: url.into(), title: "New tab".into(), icon: String::new(), pinned: false });
+        s.tabs.push(Tab { id, url: url.into(), title: "New tab".into(), icon: String::new(), pinned: false, private });
         s.active = id;
         id
     });
-    unsafe { host_open(id, c(url).as_ptr()); host_show(id); }
+    unsafe {
+        if private { host_private(id) }  // must come before the web view is created
+        host_open(id, c(url).as_ptr());
+        host_show(id);
+    }
 }
 
 fn select(id: i32) {
@@ -109,6 +116,7 @@ fn pin(id: i32) {
     let pinned = STATE.with(|s| {
         let mut s = s.borrow_mut();
         let i = s.tabs.iter().position(|t| t.id == id)?;
+        if s.tabs[i].private { return None; }  // never written to pinned.txt
         let mut tab = s.tabs.remove(i);
         tab.pinned = !tab.pinned;
         let pinned = tab.pinned;
@@ -160,8 +168,9 @@ fn close(id: i32) {
         let mut s = s.borrow_mut();
         let i = s.tabs.iter().position(|t| t.id == id)?;
         if s.tabs[i].pinned { return None; }  // unpin first
-        let url = s.tabs.remove(i).url;
-        if url.starts_with("http") { s.closed.push(url); }
+        let tab = s.tabs.remove(i);
+        let url = tab.url;
+        if !tab.private && url.starts_with("http") { s.closed.push(url); }
         if s.closed.len() > 25 { s.closed.remove(0); }
         if s.tabs.is_empty() { return Some(None); }
         if s.active == id { s.active = s.tabs[i.min(s.tabs.len() - 1)].id; }
@@ -191,6 +200,8 @@ pub extern "C" fn core_event(msg: *const c_char) {
         "popup" if arg.starts_with("http") => open(arg),
         "sel" => select(num),
         "pin" => pin(num),
+        "private" => { open_tab(&settings::home_url(), true); unsafe { host_focus_address() } }
+        "ppopup" if arg.starts_with("http") => open_tab(arg, true),
         "reopen" => if let Some(url) = STATE.with(|s| s.borrow_mut().closed.pop()) { open(&url) },
         "forget" => STATE.with(|s| s.borrow_mut().closed.clear()),
         "close" => close(num),
@@ -206,7 +217,7 @@ pub extern "C" fn core_event(msg: *const c_char) {
             STATE.with(|s| if let Some(t) = s.borrow_mut().tabs.iter_mut().find(|t| t.id == id) {
                 if cmd == "url" { t.url = value.into() } else if cmd == "icon" { t.icon = value.into() } else {
                     t.title = value.into();
-                    store::visit(&t.url, value);
+                    if !t.private { store::visit(&t.url, value); }
                 }
             });
         }

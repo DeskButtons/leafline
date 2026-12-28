@@ -112,7 +112,7 @@ static void tab_menu(int id) {
     std::string address = it->second.web ? utf8(source(it->second.web.Get())) : utf8(it->second.url);
     AppendMenuW(menu, float_blocked(address.c_str()) ? MF_STRING | MF_CHECKED : MF_STRING, 5, L"Don't Float Videos Here");
     AppendMenuW(menu, MF_STRING, 2, it->second.muted ? L"Unmute Tab" : L"Mute Tab");
-    AppendMenuW(menu, MF_STRING, 4, it->second.pinned ? L"Unpin Tab" : L"Pin Tab");
+    AppendMenuW(menu, it->second.secret ? MF_STRING | MF_GRAYED : MF_STRING, 4, it->second.pinned ? L"Unpin Tab" : L"Pin Tab");
     AppendMenuW(menu, it->second.pinned ? MF_STRING | MF_GRAYED : MF_STRING, 3, L"Close Tab");
     POINT p; GetCursorPos(&p);
     int pick = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, g_wnd, nullptr);
@@ -172,7 +172,7 @@ static void zoom(WPARAM key) {
     else z = 1.0;
     it->second.zoom = z;
     it->second.ctl->put_ZoomFactor(z);
-    zoom_set(utf8(source(it->second.web.Get())).c_str(), z);
+    if (!it->second.secret) zoom_set(utf8(source(it->second.web.Get())).c_str(), z);
 }
 
 static void command(WPARAM key) {

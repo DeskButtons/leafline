@@ -352,7 +352,7 @@ static void sleep_tabs(bool now) {
     if (!now && !limit) return;
     for (auto& [key, v] : g_tabs) {
         int id = key;
-        if (id == g_active || id == g_split || v.pinned || !v.web || (!now && GetTickCount64() - v.seen < limit)) continue;
+        if (id == g_active || id == g_split || v.pinned || v.secret || !v.web || (!now && GetTickCount64() - v.seen < limit)) continue;
         ComPtr<ICoreWebView2_8> web8;
         BOOL audio = FALSE;
         if (SUCCEEDED(v.web.As(&web8))) web8->get_IsDocumentPlayingAudio(&audio);

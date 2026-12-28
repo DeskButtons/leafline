@@ -43,6 +43,12 @@ nav button:disabled{opacity:.35;background:none}
 #tabs .tab.pinned::after{content:'';position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:#4cbb7f;pointer-events:none}
 #tabs .tab.pinned + .tab:not(.pinned){position:relative;margin-top:12px}
 #tabs .tab.pinned + .tab:not(.pinned)::before{content:'';position:absolute;top:-8px;left:0;right:0;height:2px;background:#4cbb7f88}
+:root{color-scheme:dark}.light{color-scheme:light}
+#tabs .tab.pinned{position:relative}
+#tabs .tab.pinned::after{content:'';position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:#4cbb7f;pointer-events:none}
+#tabs .tab.pinned + .tab:not(.pinned){position:relative;margin-top:12px}
+#tabs .tab.pinned + .tab:not(.pinned)::before{content:'';position:absolute;top:-8px;left:0;right:0;height:2px;background:#4cbb7f88}
+.private{outline:2px dashed #9a8cff;outline-offset:-2px}
 </style>
 <header><button data-c="winmin" title="Minimize">–</button><button data-c="winmax" title="Maximize or restore">□</button><button data-c="winclose" id="x" title="Close">×</button></header>
 <nav><button data-c="back" title="Back">←</button><button data-c="forward" title="Forward">→</button><button data-c="reload" title="Reload">↻</button></nav>
@@ -70,7 +76,7 @@ host.addEventListener('message', ({data}) => {
   tabs.replaceChildren(...data.tabs.map(t => {
     const row = document.createElement('div');
     row.dataset.id = t.id;
-    row.className = 'tab' + (t.id === data.active ? ' on' : '') + (sleeping.has(t.id) ? ' asleep' : '') + (playing.has(t.id) ? ' audio' : '') + (muted.has(t.id) ? ' muted' : '') + (t.pinned ? ' pinned' : '');
+    row.className = 'tab' + (t.id === data.active ? ' on' : '') + (sleeping.has(t.id) ? ' asleep' : '') + (playing.has(t.id) ? ' audio' : '') + (muted.has(t.id) ? ' muted' : '') + (t.pinned ? ' pinned' : '') + (t.private ? ' private' : '');
     row.dataset.icon = t.icon;
     row.oncontextmenu = e => { e.preventDefault(); send('tabmenu ' + t.id); };
     const main = button(t.title || t.url, 'sel ' + t.id), ico = document.createElement('span');

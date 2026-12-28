@@ -17,7 +17,7 @@ extern "C" void core_event(const char* msg);
 extern "C" int should_block(const char* url);  // blocker.rs
 
 struct View { ComPtr<ICoreWebView2Controller> ctl; ComPtr<ICoreWebView2> web; std::wstring url;
-    ULONGLONG seen = 0; bool asleep = false; int scroll = 0; std::wstring script; int gen = 0; double zoom = 1.0; bool audio = false; std::wstring icon; bool loading = false, muted = false, pinned = false; };
+    ULONGLONG seen = 0; bool asleep = false; int scroll = 0; std::wstring script; int gen = 0; double zoom = 1.0; bool audio = false; std::wstring icon; bool loading = false, muted = false, pinned = false, secret = false; };
 
 static HWND g_wnd;
 static ComPtr<ICoreWebView2Environment> g_env;
@@ -132,6 +132,9 @@ static void shortcuts(ICoreWebView2Controller* ctl) {
             if (key == 'P' && shift) {
                 a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP + 1, 'F', 0); return S_OK;
             }
+            if (key == 'N' && shift && !alt) {
+                a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP, 0, (LPARAM)"private"); return S_OK;
+            }
             if (key == 'S' && shift) {
                 a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP + 1, 'P', 0); return S_OK;
             }
@@ -147,7 +150,7 @@ static void shortcuts(ICoreWebView2Controller* ctl) {
         }).Get(), &t);
 }
 
-static void watch(int id, ICoreWebView2* web) {
+static void watch(int id, ICoreWebView2* web) {  // popups of private tabs stay private
     EventRegistrationToken t;
     web->add_SourceChanged(Callback<ICoreWebView2SourceChangedEventHandler>(
         [id](ICoreWebView2* w, ICoreWebView2SourceChangedEventArgs*) -> HRESULT {
@@ -162,10 +165,10 @@ static void watch(int id, ICoreWebView2* web) {
             CoTaskMemFree(s); return S_OK;
         }).Get(), &t);
     web->add_NewWindowRequested(Callback<ICoreWebView2NewWindowRequestedEventHandler>(
-        [](ICoreWebView2*, ICoreWebView2NewWindowRequestedEventArgs* a) -> HRESULT {
+        [id](ICoreWebView2*, ICoreWebView2NewWindowRequestedEventArgs* a) -> HRESULT {
             LPWSTR s = nullptr; a->get_Uri(&s);
             a->put_Handled(TRUE);
-            if (s) emit(std::wstring(L"popup ") + s);
+            if (s) emit(std::wstring(g_tabs.count(id) && g_tabs[id].secret ? L"ppopup " : L"popup ") + s);
             CoTaskMemFree(s); return S_OK;
         }).Get(), &t);
 }
@@ -180,7 +183,7 @@ static void focus_tab() {
 }
 
 static void create(int id) {
-    g_env->CreateCoreWebView2Controller(g_wnd, Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+    auto done = Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
         [id](HRESULT hr, ICoreWebView2Controller* ctl) -> HRESULT {
             if (FAILED(hr) || !ctl) return hr;
             auto it = g_tabs.find(id);
@@ -198,8 +201,17 @@ static void create(int id) {
             static bool started = false;  // once, so a new tab never steals the address bar's focus
             if (!started && id == g_active) { started = true; focus_tab(); }
             return S_OK;
-        }).Get());
+        });
+    if (!g_tabs[id].secret) { g_env->CreateCoreWebView2Controller(g_wnd, done.Get()); return; }
+    ComPtr<ICoreWebView2Environment10> env10; ComPtr<ICoreWebView2ControllerOptions> options;
+    if (SUCCEEDED(g_env.As(&env10)) && SUCCEEDED(env10->CreateCoreWebView2ControllerOptions(&options)) &&
+        SUCCEEDED(options->put_IsInPrivateModeEnabled(TRUE)))
+        env10->CreateCoreWebView2ControllerWithOptions(g_wnd, options.Get(), done.Get());
+    else  // never fall back to a normal tab
+        MessageBoxW(g_wnd, L"Private tabs need a newer WebView2 Runtime.", L"Leafline", MB_ICONINFORMATION);
 }
+
+extern "C" void host_private(int id) { g_tabs[id].secret = true; }
 
 extern "C" void host_open(int id, const char* url) {
     g_tabs[id].url = wide(url);
