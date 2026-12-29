@@ -62,6 +62,8 @@ static void toggle_settings() {
 
 static void set(const std::string& key, const std::string& value) {
     setting_set(key.c_str(), value.c_str());
+    if (key == "darken")
+        for (auto& [id, v] : g_tabs) if (v.web) apply_darken(v.web.Get());
     if (key == "blocker")
         for (auto& [id, v] : g_tabs) if (v.web) apply_blocker(v.web.Get());
     layout(); sidebar_state(); settings_state();
@@ -199,6 +201,7 @@ static void bookmark_page() {
 static void command(WPARAM key) {
     if (key == 'H' || key == 'R') { if (!g_show_settings) page_tool(key); }
     else if (key == VK_OEM_PLUS || key == VK_ADD || key == VK_OEM_MINUS || key == VK_SUBTRACT || key == '0' || key == VK_NUMPAD0) zoom(key);
+    else if (key >= '1' && key <= '9') emit(L"nth " + std::to_wstring(key - '0'));
     else if (key == 'D') bookmark_page();
     else if (key == 'F') float_video(g_active, true);
     else if (key == 'P') screenshot();

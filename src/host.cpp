@@ -80,6 +80,12 @@ static void apply_blocker(ICoreWebView2* web) {  // no DevTools traffic while th
     web->CallDevToolsProtocolMethod(setting("blocker") ? L"Fetch.enable" : L"Fetch.disable", L"{}", nullptr);
 }
 
+// Chromium's automatic dark mode, for pages that have no dark look of their own.
+static void apply_darken(ICoreWebView2* web) {
+    web->CallDevToolsProtocolMethod(L"Emulation.setAutoDarkModeOverride",
+        setting("darken") ? L"{\"enabled\":true}" : L"{\"enabled\":false}", nullptr);
+}
+
 static void block_ads(ICoreWebView2* web) {
     ComPtr<ICoreWebView2DevToolsProtocolEventReceiver> paused;
     if (FAILED(web->GetDevToolsProtocolEventReceiver(L"Fetch.requestPaused", &paused))) return;
@@ -141,6 +147,9 @@ static void shortcuts(ICoreWebView2Controller* ctl) {
             if (key == 'D' && !shift && !alt) {
                 a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP + 1, 'D', 0); return S_OK;
             }
+            if (key >= '1' && key <= '9' && !shift && !alt) {  // not AltGr, which types symbols
+                a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP + 1, key, 0); return S_OK;
+            }
             if (key == 'S' && shift) {
                 a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP + 1, 'P', 0); return S_OK;
             }
@@ -200,6 +209,7 @@ static void create(int id) {
             watch(id, v.web.Get());
             shortcuts(ctl);
             block_ads(v.web.Get());
+            if (setting("darken")) apply_darken(v.web.Get());
             attach_features(id);
             ctl->put_ZoomFactor(v.zoom);
             v.web->Navigate(v.url.c_str());

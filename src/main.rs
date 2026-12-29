@@ -213,6 +213,14 @@ pub extern "C" fn core_event(msg: *const c_char) {
         }
         "popup" if arg.starts_with("http") => open(arg),
         "sel" => select(num),
+        "nth" => {  // Ctrl+1 to Ctrl+8 by position, Ctrl+9 for the last tab
+            let id = STATE.with(|s| {
+                let s = s.borrow();
+                let tab = if num == 9 { s.tabs.last() } else { s.tabs.get((num as usize).wrapping_sub(1)) };
+                tab.map(|t| t.id)
+            });
+            if let Some(id) = id { select(id) }
+        }
         "pin" => pin(num),
         "private" => { open_tab(&settings::home_url(), true); unsafe { host_focus_address() } }
         "ppopup" if arg.starts_with("http") => open_tab(arg, true),
