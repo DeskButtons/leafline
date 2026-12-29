@@ -167,7 +167,8 @@ static void ui_message(const std::wstring& m) {
         emit(L"forget");
         ComPtr<ICoreWebView2_13> web13; ComPtr<ICoreWebView2Profile> profile; ComPtr<ICoreWebView2Profile2> p2;
         if (g_ui.web && SUCCEEDED(g_ui.web.As(&web13)) && SUCCEEDED(web13->get_Profile(&profile)) && SUCCEEDED(profile.As(&p2)))
-            p2->ClearBrowsingDataAll(nullptr);
+            p2->ClearBrowsingData((COREWEBVIEW2_BROWSING_DATA_KINDS)(COREWEBVIEW2_BROWSING_DATA_KINDS_ALL_PROFILE |
+                COREWEBVIEW2_BROWSING_DATA_KINDS_PASSWORD_AUTOSAVE), nullptr);
     } else if (m.rfind(L"set ", 0) == 0) {
         std::string rest = utf8(m.substr(4));
         size_t space = rest.find(' ');

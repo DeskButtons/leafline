@@ -86,6 +86,14 @@ static void apply_darken(ICoreWebView2* web) {
         setting("darken") ? L"{\"enabled\":true}" : L"{\"enabled\":false}", nullptr);
 }
 
+// Edge's built-in password saving: on for normal tabs, off for private ones.
+static void apply_passwords(ICoreWebView2* web, bool secret) {
+    ComPtr<ICoreWebView2> base(web);
+    ComPtr<ICoreWebView2_13> web13; ComPtr<ICoreWebView2Profile> profile; ComPtr<ICoreWebView2Profile6> p6;
+    if (SUCCEEDED(base.As(&web13)) && SUCCEEDED(web13->get_Profile(&profile)) && SUCCEEDED(profile.As(&p6)))
+        p6->put_IsPasswordAutosaveEnabled(secret ? FALSE : TRUE);
+}
+
 static void block_ads(ICoreWebView2* web) {
     ComPtr<ICoreWebView2DevToolsProtocolEventReceiver> paused;
     if (FAILED(web->GetDevToolsProtocolEventReceiver(L"Fetch.requestPaused", &paused))) return;
@@ -209,6 +217,7 @@ static void create(int id) {
             watch(id, v.web.Get());
             shortcuts(ctl);
             block_ads(v.web.Get());
+            apply_passwords(v.web.Get(), v.secret);
             if (setting("darken")) apply_darken(v.web.Get());
             attach_features(id);
             ctl->put_ZoomFactor(v.zoom);
@@ -358,6 +367,8 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_ACTIVATEAPP && setting("float") == 2) {  // leaving or returning to Leafline
         if (w) land_video(g_active); else float_video(g_active, false);
     }
+    if (m == WM_CLOSE && setting("confirmquit") &&
+        MessageBoxW(h, L"Close Leafline?", L"Leafline", MB_YESNO | MB_ICONQUESTION) != IDYES) return 0;
     if (m == WM_APP + 1) { command(w); return 0; }
     if (m == WM_TIMER) { sleep_tabs(false); return 0; }
     if (m == WM_DESTROY) { PostQuitMessage(0); return 0; }

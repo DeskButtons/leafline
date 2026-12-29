@@ -35,10 +35,10 @@ function draw(){
   document.documentElement.className=s.theme;
   nav.replaceChildren(...tabs.map((t,i)=>el('button',{textContent:t,className:i===tab?'on':'',onclick:()=>{tab=i;if(i===5)send('history');if(i===6)send('bookmarks');draw()}})),button('× Close','settings'));
   const pages=[
-    ()=>[row('Search engine',select('engine',[['duckduckgo','DuckDuckGo'],['google','Google'],['brave','Brave Search'],['startpage','Startpage']])),row('Default browser',button('Set as Default Browser','default'))],
+    ()=>[row('Search engine',select('engine',[['duckduckgo','DuckDuckGo'],['google','Google'],['brave','Brave Search'],['startpage','Startpage']])),row('Default browser',button('Set as Default Browser','default')),row('Ask before closing Leafline',toggle('confirmquit'))],
     ()=>[row('Theme',select('theme',[['dark','Dark'],['light','Light']])),row('Compact sidebar (Ctrl+S)',toggle('compact')),row('Darken light web pages',toggle('darken'))],
     ()=>[row('Sleep inactive tabs after',select('sleep',[['60','1 min'],['300','5 min'],['900','15 min'],['0','Never']])),row('Free memory',button('Sleep Inactive Tabs Now','sleepnow')),row('Floating video',select('float',[['1','When I switch tabs'],['2','When I switch tabs or apps'],['0','Off']])),...awake()],
-    ()=>[row('Block ads and trackers',toggle('blocker')),row('Cookies, cache, site data and history',button('Clear Session & Cache','clearcache','This signs you out and deletes history and zoom levels. Continue?')),
+    ()=>[row('Block ads and trackers',toggle('blocker')),row('Cookies, cache, history and saved passwords',button('Clear Session & Cache','clearcache','This signs you out and deletes saved passwords, history and zoom levels. Continue?')),
       el('h3',{textContent:'Sites with hidden elements'}),...(s.hidden.length?s.hidden.map(d=>row(d,button('Clear Rules','set clear '+d))):[row('None yet')])],
     ()=>[['Ctrl+T','New tab'],['Ctrl+D','Bookmark page'],['Ctrl+1 to 9','Go to tab (9 is the last)'],['Ctrl+Shift+N','New private tab'],['Ctrl+Shift+T','Reopen closed tab'],['Ctrl+W','Close tab'],['Ctrl+L','Address bar'],['Ctrl+S','Compact sidebar'],['Ctrl+Alt+N','Split view'],['Ctrl+Shift+H','Hide element'],['Ctrl+Shift+R','Reader mode'],['Ctrl+,','Settings'],['Ctrl+F','Find on page'],['Ctrl+Shift+S','Screenshot'],['Ctrl+Shift+P','Float video'],['Ctrl + / - / 0','Zoom']].map(([k,t])=>row(t,el('kbd',{textContent:k}))),
     ()=>{const list=el('div',{}),boxes=()=>[...list.querySelectorAll('input')],

@@ -193,7 +193,7 @@ static void mark_icons() {
     if (!g_ui.web) return;
     std::wstring js = L"window.lfIcons&&lfIcons({";
     for (auto& [id, v] : g_tabs) {
-        if (v.icon.empty()) continue;
+        if (v.icon.empty() || v.secret) continue;
         js += std::to_wstring(id) + L":'";
         for (wchar_t c : v.icon) {  // the address comes from the page, so escape it
             if (c == L'\'' || c == L'\\') js += L'\\';
@@ -244,7 +244,7 @@ static void watch_chrome(int id, ICoreWebView2* web) {
             it->second.icon = s ? s : L"";
             CoTaskMemFree(s);
             mark_icons();
-            if (!it->second.icon.empty()) emit(L"icon " + std::to_wstring(id) + L" " + it->second.icon);  // saved for pinned tabs
+            if (!it->second.icon.empty() && !it->second.secret) emit(L"icon " + std::to_wstring(id) + L" " + it->second.icon);  // saved for pinned tabs
             return S_OK;
         }).Get(), &t);
 }

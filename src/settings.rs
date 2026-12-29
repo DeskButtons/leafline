@@ -1,9 +1,9 @@
 //! %APPDATA%\Leafline\settings.json and the data behind the Settings view.
 use std::{cell::RefCell, collections::BTreeMap, ffi::{c_char, CStr, CString}, fs, path::PathBuf};
 
-const DEFAULTS: [(&str, &str); 9] =
+const DEFAULTS: [(&str, &str); 10] =
     [("engine", "duckduckgo"), ("theme", "dark"), ("sleep", "300"), ("compact", "0"), ("blocker", "1"), ("awake", ""),
-     ("darken", "0"), ("float", "1"), ("nofloat", "")]; // float: 0 off, 1 tabs, 2 tabs and apps
+     ("darken", "0"), ("confirmquit", "0"), ("float", "1"), ("nofloat", "")]; // float: 0 off, 1 tabs, 2 tabs and apps
 
 fn file() -> PathBuf {
     PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("Leafline").join("settings.json")
