@@ -105,8 +105,7 @@ pub extern "C" fn zoom_set(url: *const c_char, zoom: f64) {
 }
 
 #[no_mangle]
-pub extern "C" fn store_clear() {
-    history_clear();
+pub extern "C" fn zoom_clear() {
     ZOOM.with(|z| z.borrow_mut().clear());
     let _ = fs::remove_file(path("zoom.txt"));
 }

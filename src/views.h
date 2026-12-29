@@ -162,13 +162,25 @@ static void ui_message(const std::wstring& m) {
     else if (m == L"downloads") ShellExecuteW(g_wnd, L"open", L"shell:downloads", nullptr, nullptr, SW_SHOWNORMAL);
     else if (m == L"sleepnow") sleep_tabs(true);
     else if (m == L"default") ShellExecuteW(g_wnd, L"open", L"ms-settings:defaultapps", nullptr, nullptr, SW_SHOWNORMAL);
-    else if (m == L"clearcache") {
-        store_clear();
-        emit(L"forget");
+    else if (m.rfind(L"wipe ", 0) == 0 && m.size() == 9) {  // four flags: passwords, history, zoom, cookies and cache
+        int kinds = 0;
+        if (m[5] == L'1') kinds |= COREWEBVIEW2_BROWSING_DATA_KINDS_PASSWORD_AUTOSAVE;
+        if (m[6] == L'1') {
+            kinds |= COREWEBVIEW2_BROWSING_DATA_KINDS_BROWSING_HISTORY;
+            history_clear();
+            emit(L"forget");  // closed tabs too
+        }
+        if (m[7] == L'1') {
+            zoom_clear();
+            for (auto& [id, v] : g_tabs) {
+                v.zoom = 1.0;
+                if (v.ctl) v.ctl->put_ZoomFactor(1.0);
+            }
+        }
+        if (m[8] == L'1') kinds |= COREWEBVIEW2_BROWSING_DATA_KINDS_ALL_SITE | COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE;
         ComPtr<ICoreWebView2_13> web13; ComPtr<ICoreWebView2Profile> profile; ComPtr<ICoreWebView2Profile2> p2;
-        if (g_ui.web && SUCCEEDED(g_ui.web.As(&web13)) && SUCCEEDED(web13->get_Profile(&profile)) && SUCCEEDED(profile.As(&p2)))
-            p2->ClearBrowsingData((COREWEBVIEW2_BROWSING_DATA_KINDS)(COREWEBVIEW2_BROWSING_DATA_KINDS_ALL_PROFILE |
-                COREWEBVIEW2_BROWSING_DATA_KINDS_PASSWORD_AUTOSAVE), nullptr);
+        if (kinds && g_ui.web && SUCCEEDED(g_ui.web.As(&web13)) && SUCCEEDED(web13->get_Profile(&profile)) && SUCCEEDED(profile.As(&p2)))
+            p2->ClearBrowsingData((COREWEBVIEW2_BROWSING_DATA_KINDS)kinds, nullptr);
     } else if (m.rfind(L"set ", 0) == 0) {
         std::string rest = utf8(m.substr(4));
         size_t space = rest.find(' ');

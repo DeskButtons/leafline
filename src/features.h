@@ -51,7 +51,7 @@ body.querySelectorAll('script,style,iframe,nav,aside,form,button,input,footer,sv
 body.querySelectorAll('*').forEach(e=>[...e.attributes].forEach(a=>{if(/^(on|style|class)/i.test(a.name))e.removeAttribute(a.name)}));
 const host=document.createElement('lf-reader'),root=host.attachShadow({mode:'open'}),css=new CSSStyleSheet();
 // Inline !important, because a site's own CSS resets would otherwise override :host and leave it see-through.
-host.style.cssText='all:initial!important;display:block!important;position:fixed!important;inset:0!important;z-index:2147483647!important;overflow:auto!important;overscroll-behavior:contain!important;background:#1d2a22!important;color:#e6efe8!important;font:19px/1.7 Georgia,serif!important';
+host.style.cssText='all:initial!important;display:block!important;position:fixed!important;inset:0!important;z-index:2147483647!important;overflow:auto!important;overscroll-behavior:contain!important;color-scheme:dark!important;background:#1d2a22!important;color:#e6efe8!important;font:19px/1.7 Georgia,serif!important';
 css.replaceSync('main{max-width:680px;margin:auto;padding:48px 24px}img,video{max-width:100%;height:auto}a{color:#6fcf97}h1,h2,h3{line-height:1.3}pre{overflow:auto}');
 root.adoptedStyleSheets=[css];
 const page=document.createElement('main'),h=document.createElement('h1');

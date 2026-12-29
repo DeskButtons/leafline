@@ -35,7 +35,7 @@ extern "C" const char* settings_html();
 extern "C" const char* history_json();
 extern "C" double zoom_get(const char* url);
 extern "C" void zoom_set(const char* url, double zoom);
-extern "C" void store_clear();
+extern "C" void zoom_clear();
 extern "C" void history_del(const char* lines);
 extern "C" void history_clear();
 extern "C" const char* clean_url(const char* url);
@@ -368,7 +368,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w) land_video(g_active); else float_video(g_active, false);
     }
     if (m == WM_CLOSE && setting("confirmquit") &&
-        MessageBoxW(h, L"Close Leafline?", L"Leafline", MB_YESNO | MB_ICONQUESTION) != IDYES) return 0;
+        MessageBoxW(h, L"Close Leafline?", L"Leafline", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return 0;
     if (m == WM_APP + 1) { command(w); return 0; }
     if (m == WM_TIMER) { sleep_tabs(false); return 0; }
     if (m == WM_DESTROY) { PostQuitMessage(0); return 0; }

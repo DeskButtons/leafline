@@ -12,6 +12,11 @@ input{width:20px;height:20px;accent-color:#4c9a6a}
 input[type=search],input[type=text]{height:auto;padding:7px 12px;box-sizing:border-box;background:var(--card);color:var(--ink);border:0;border-radius:8px;font:inherit}
 :root{color-scheme:dark}.light{color-scheme:light}
 input[type=search],input[type=text]{height:auto;padding:7px 12px;box-sizing:border-box;background:var(--card);color:var(--ink);border:0;border-radius:8px;font:inherit}
+dialog{width:420px;padding:20px;border:0;border-radius:16px;background:var(--side);color:var(--ink);box-shadow:0 12px 40px #0008}
+dialog::backdrop{background:#0009}dialog h2{margin:0 0 8px;font-size:18px}
+dialog label{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--card)}
+dialog small{display:block;opacity:.7}dialog footer{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+dialog footer button{border-radius:18px;padding:8px 18px}dialog .go{background:#4c9a6a;color:#fff}
 </style>
 <nav></nav><main></main>
 <script>
@@ -31,6 +36,17 @@ function awake(){
   return[el('h3',{textContent:'Never sleep these sites'}),row(box,el('button',{textContent:'Add',onclick:add})),
     ...list.map(d=>row(d,el('button',{textContent:'Remove',onclick:()=>save(list.filter(x=>x!==d))})))];
 }
+// Built outside <main>, so a redraw of the page doesn't close it.
+function askDelete(){
+  const items=[['Saved passwords','Logins Leafline saved for websites'],['Browsing history','Visited pages and recently closed tabs'],['Zoom levels','The zoom remembered for each site'],['Cookies and cache','Signs you out of websites and removes stored site data']];
+  const boxes=items.map((_,i)=>el('input',{type:'checkbox',checked:i===1||i===2}));
+  const box=el('dialog',{},el('h2',{textContent:'Delete browsing data'}),
+    ...items.map(([name,about],i)=>el('label',{},boxes[i],el('span',{},el('b',{textContent:name}),el('small',{textContent:about})))),
+    el('footer',{},el('button',{textContent:'Cancel',onclick:()=>box.close()}),
+      el('button',{textContent:'Delete data',className:'go',onclick:()=>{send('wipe '+boxes.map(b=>b.checked?1:0).join(''));box.close()}})));
+  box.onclose=()=>box.remove();
+  document.body.append(box);box.showModal();
+}
 function draw(){
   document.documentElement.className=s.theme;
   nav.replaceChildren(...tabs.map((t,i)=>el('button',{textContent:t,className:i===tab?'on':'',onclick:()=>{tab=i;if(i===5)send('history');if(i===6)send('bookmarks');draw()}})),button('× Close','settings'));
@@ -38,7 +54,7 @@ function draw(){
     ()=>[row('Search engine',select('engine',[['duckduckgo','DuckDuckGo'],['google','Google'],['brave','Brave Search'],['startpage','Startpage']])),row('Default browser',button('Set as Default Browser','default')),row('Ask before closing Leafline',toggle('confirmquit'))],
     ()=>[row('Theme',select('theme',[['dark','Dark'],['light','Light']])),row('Compact sidebar (Ctrl+S)',toggle('compact')),row('Darken light web pages',toggle('darken'))],
     ()=>[row('Sleep inactive tabs after',select('sleep',[['60','1 min'],['300','5 min'],['900','15 min'],['0','Never']])),row('Free memory',button('Sleep Inactive Tabs Now','sleepnow')),row('Floating video',select('float',[['1','When I switch tabs'],['2','When I switch tabs or apps'],['0','Off']])),...awake()],
-    ()=>[row('Block ads and trackers',toggle('blocker')),row('Cookies, cache, history and saved passwords',button('Clear Session & Cache','clearcache','This signs you out and deletes saved passwords, history and zoom levels. Continue?')),
+    ()=>[row('Block ads and trackers',toggle('blocker')),row('Passwords, history, zoom, cookies and cache',el('button',{textContent:'Delete browsing data…',onclick:askDelete})),
       el('h3',{textContent:'Sites with hidden elements'}),...(s.hidden.length?s.hidden.map(d=>row(d,button('Clear Rules','set clear '+d))):[row('None yet')])],
     ()=>[['Ctrl+T','New tab'],['Ctrl+D','Bookmark page'],['Ctrl+1 to 9','Go to tab (9 is the last)'],['Ctrl+Shift+N','New private tab'],['Ctrl+Shift+T','Reopen closed tab'],['Ctrl+W','Close tab'],['Ctrl+L','Address bar'],['Ctrl+S','Compact sidebar'],['Ctrl+Alt+N','Split view'],['Ctrl+Shift+H','Hide element'],['Ctrl+Shift+R','Reader mode'],['Ctrl+,','Settings'],['Ctrl+F','Find on page'],['Ctrl+Shift+S','Screenshot'],['Ctrl+Shift+P','Float video'],['Ctrl + / - / 0','Zoom']].map(([k,t])=>row(t,el('kbd',{textContent:k}))),
     ()=>{const list=el('div',{}),boxes=()=>[...list.querySelectorAll('input')],
