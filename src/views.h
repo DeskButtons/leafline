@@ -67,6 +67,8 @@ static void toggle_settings() {
 
 static void set(const std::string& key, const std::string& value) {
     setting_set(key.c_str(), value.c_str());
+    if (key == "theme")  // redraw any open new tab pages in the new colors
+        for (auto& [id, v] : g_tabs) if (v.web && source(v.web.Get()) == L"about:blank") v.web->NavigateToString(new_tab_page().c_str());
     if (key == "darken")
         for (auto& [id, v] : g_tabs) if (v.web) apply_darken(v.web.Get());
     if (key == "blocker")
