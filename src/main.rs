@@ -213,6 +213,7 @@ pub extern "C" fn core_event(msg: *const c_char) {
         }
         "popup" if arg.starts_with("http") => open(arg),
         "sel" => select(num),
+        "extpage" if arg.starts_with("chrome-extension://") => open(arg),
         "nth" => {  // Ctrl+1 to Ctrl+8 by position, Ctrl+9 for the last tab
             let id = STATE.with(|s| {
                 let s = s.borrow();

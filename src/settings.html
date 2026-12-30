@@ -21,7 +21,7 @@ dialog footer button{border-radius:18px;padding:8px 18px}dialog .go{background:#
 <nav></nav><main></main>
 <script>
 const nav=document.querySelector('nav'),main=document.querySelector('main'),send=m=>chrome.webview.postMessage(m);
-const tabs=['General','Appearance','Tabs & Performance','Privacy & Blocker','Shortcuts','History','Bookmarks'];
+const tabs=['General','Appearance','Tabs & Performance','Privacy & Blocker','Shortcuts','History','Bookmarks','About'];
 let tab=0,s={hidden:[]},past=[],find='',marks=[];
 const el=(tag,props,...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
 const row=(label,control)=>el('p',{},label,control||'');
@@ -55,6 +55,9 @@ function draw(){
     ()=>[row('Theme',select('theme',[['dark','Dark'],['light','Light']])),row('Compact sidebar (Ctrl+S)',toggle('compact')),row('Darken light web pages',toggle('darken'))],
     ()=>[row('Sleep inactive tabs after',select('sleep',[['60','1 min'],['300','5 min'],['900','15 min'],['0','Never']])),row('Free memory',button('Sleep Inactive Tabs Now','sleepnow')),row('Floating video',select('float',[['1','When I switch tabs'],['2','When I switch tabs or apps'],['0','Off']])),...awake()],
     ()=>[row('Block ads and trackers',toggle('blocker')),row('Passwords, history, zoom, cookies and cache',el('button',{textContent:'Delete browsing data…',onclick:askDelete})),
+      el('h3',{textContent:'uBlock Origin Lite'}),
+      s.ubol?row('Loaded from the ubol folder',button('Open its settings','ubol')):row('Not loaded. Put the unzipped extension in a folder named ubol next to leafline.exe, then restart.'),
+      el('p',{textContent:'Why is there no toolbar button? An extension’s pop-up belongs to the browser toolbar. Leafline is built on WebView2, which displays web pages but has no extension toolbar, so the pop-up and its per-site switch can’t be opened for the tab you are on. Its settings page still works here.'}),
       el('h3',{textContent:'Sites with hidden elements'}),...(s.hidden.length?s.hidden.map(d=>row(d,button('Clear Rules','set clear '+d))):[row('None yet')])],
     ()=>[['Ctrl+T','New tab'],['Ctrl+D','Bookmark page'],['Ctrl+1 to 9','Go to tab (9 is the last)'],['Ctrl+Shift+N','New private tab'],['Ctrl+Shift+T','Reopen closed tab'],['Ctrl+W','Close tab'],['Ctrl+L','Address bar'],['Ctrl+S','Compact sidebar'],['Ctrl+Alt+N','Split view'],['Ctrl+Shift+H','Hide element'],['Ctrl+Shift+R','Reader mode'],['Ctrl+,','Settings'],['Ctrl+F','Find on page'],['Ctrl+Shift+S','Screenshot'],['Ctrl+Shift+P','Float video'],['Ctrl + / - / 0','Zoom']].map(([k,t])=>row(t,el('kbd',{textContent:k}))),
     ()=>{const list=el('div',{}),boxes=()=>[...list.querySelectorAll('input')],
@@ -64,7 +67,9 @@ function draw(){
       const remove=el('button',{textContent:'Delete Selected',onclick:()=>{const picked=boxes().filter(b=>b.checked).map(b=>b.value);if(picked.length)send('history_del '+picked.join('\n'))}});
       show();return[el('input',{type:'search',value:find,placeholder:'Filter history',style:'width:100%',oninput:e=>{find=e.target.value;show()}}),
         row(el('label',{},all,' Select All'),el('span',{},remove,' ',button('Clear All History','history_clear','Delete all browsing history?'))),list]},
-    ()=>marks.length?marks.map(([u,t])=>row(el('span',{textContent:t||u,title:u,style:'flex:1;min-width:0;overflow-wrap:anywhere'}),el('span',{},button('Open','open '+u),' ',button('Remove','bm_del '+u)))):[row('No bookmarks yet. Press Ctrl+D on a page.')]];
+    ()=>marks.length?marks.map(([u,t])=>row(el('span',{textContent:t||u,title:u,style:'flex:1;min-width:0;overflow-wrap:anywhere'}),el('span',{},button('Open','open '+u),' ',button('Remove','bm_del '+u)))):[row('No bookmarks yet. Press Ctrl+D on a page.')],
+    ()=>[row('Leafline',el('span',{textContent:'Version '+(s.version||'')})),row('A small browser for Windows. Rust and C++ on Microsoft Edge WebView2.'),
+      row('Licence: MIT'),row('Source code',button('Open GitHub','open https://github.com/DeskButtons/leafline'))]];
   main.replaceChildren(el('h2',{textContent:tabs[tab]}),...pages[tab]());
 }
 chrome.webview.addEventListener('message',e=>{if(e.data.history)past=e.data.history;else if(e.data.marks)marks=e.data.marks;else s=e.data;draw()});

@@ -8,7 +8,11 @@ static void sidebar_state() {
 }
 
 static void settings_state() {
-    if (g_settings.web) g_settings.web->PostWebMessageAsJson(wide(settings_json()).c_str());
+    if (!g_settings.web) return;
+    std::wstring json = wide(settings_json());
+    json.pop_back();  // add the one fact only C++ knows
+    json += g_ubol_id.empty() ? L",\"ubol\":false}" : L",\"ubol\":true}";
+    g_settings.web->PostWebMessageAsJson(json.c_str());
 }
 
 static void split_with(int id) {
@@ -130,10 +134,24 @@ static void tab_menu(int id) {
 
 // Extension support was removed. %APPDATA%\Leafline\extensions is left alone in case it returns.
 
+static void load_ubol() {
+    std::wstring folder = ubol_folder();
+    ComPtr<ICoreWebView2_13> web13; ComPtr<ICoreWebView2Profile> profile; ComPtr<ICoreWebView2Profile7> p7;
+    if (folder.empty() || !g_ui.web || FAILED(g_ui.web.As(&web13)) || FAILED(web13->get_Profile(&profile)) || FAILED(profile.As(&p7))) return;
+    p7->AddBrowserExtension(folder.c_str(), Callback<ICoreWebView2ProfileAddBrowserExtensionCompletedHandler>(
+        [](HRESULT hr, ICoreWebView2BrowserExtension* extension) -> HRESULT {
+            LPWSTR id = nullptr;
+            if (SUCCEEDED(hr) && extension && SUCCEEDED(extension->get_Id(&id)) && id) g_ubol_id = id;
+            CoTaskMemFree(id);
+            settings_state();
+            return S_OK;
+        }).Get());
+}
+
 static void ui_message(const std::wstring& m) {
     if (m == L"settings") toggle_settings();
     else if (m == L"state") settings_state();
-    else if (m == L"ready") { emit(m); sidebar_state(); mark_sleeping(); mark_audio(); mark_icons(); mark_loading(); }
+    else if (m == L"ready") { emit(m); load_ubol(); sidebar_state(); mark_sleeping(); mark_audio(); mark_icons(); mark_loading(); }
     else if (m == L"unsplit") { g_split = 0; layout(); sidebar_state(); }
     else if (m.rfind(L"tabmenu ", 0) == 0) PostMessageW(g_wnd, WM_APP + 3, _wtoi(m.c_str() + 8), 0);
     else if (m == L"winmin") ShowWindow(g_wnd, SW_MINIMIZE);
@@ -147,6 +165,9 @@ static void ui_message(const std::wstring& m) {
     else if (m == L"bookmarks" || m.rfind(L"bm_del ", 0) == 0) {
         if (m[2] == L'_') bookmark_toggle(utf8(m.substr(7)).c_str(), "");  // it exists, so this removes it
         if (g_settings.web) g_settings.web->PostWebMessageAsJson(wide(bookmarks_json()).c_str());
+    }
+    else if (m == L"ubol") {
+        if (!g_ubol_id.empty()) emit(L"extpage chrome-extension://" + g_ubol_id + L"/dashboard.html");
     }
     else if (m == L"history") history_state();
     else if (m.rfind(L"history_del ", 0) == 0) { history_del(utf8(m.substr(12)).c_str()); history_state(); }

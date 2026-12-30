@@ -9,6 +9,7 @@
 #include <shlobj.h>
 #include <shlwapi.h>
 #include "WebView2.h"
+#include "WebView2EnvironmentOptions.h"
 
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
@@ -25,6 +26,16 @@ static View g_ui;
 static std::map<int, View> g_tabs;
 static int g_active = 0;
 static std::wstring g_html;
+static std::wstring g_ubol_id;  // set once uBlock Origin Lite has loaded
+
+// The optional "ubol" folder beside leafline.exe, or an empty string if it isn't there.
+static std::wstring ubol_folder() {
+    wchar_t exe[MAX_PATH] = L"";
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    std::wstring folder = exe;
+    folder = folder.substr(0, folder.find_last_of(L'\\') + 1) + L"ubol";
+    return GetFileAttributesW((folder + L"\\manifest.json").c_str()) == INVALID_FILE_ATTRIBUTES ? L"" : folder;
+}
 static View g_settings;
 static int g_split = 0;
 static bool g_show_settings = false, g_settings_loading = false;
@@ -399,7 +410,10 @@ extern "C" int host_run(const char* data_dir, const char* ui_html) {
     ShowWindow(g_wnd, SW_SHOWDEFAULT);
     SetTimer(g_wnd, 1, 30000, nullptr);
 
-    HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, wide(data_dir).c_str(), nullptr,
+    auto env_options = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
+    ComPtr<ICoreWebView2EnvironmentOptions6> options6;
+    if (!ubol_folder().empty() && SUCCEEDED(env_options.As(&options6))) options6->put_AreBrowserExtensionsEnabled(TRUE);
+    HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, wide(data_dir).c_str(), env_options.Get(),
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
             [](HRESULT res, ICoreWebView2Environment* env) -> HRESULT {
                 if (FAILED(res) || !env) {

@@ -95,7 +95,8 @@ pub extern "C" fn setting_set(key: *const c_char, value: *const c_char) {
 
 #[no_mangle]
 pub extern "C" fn settings_json() -> *const c_char {
-    let json = format!("{{{},\"hidden\":[{}]}}", body(), crate::hidden::domains());
+    let json = format!("{{{},\"version\":\"{}\",\"hidden\":[{}]}}",
+        body(), env!("CARGO_PKG_VERSION"), crate::hidden::domains());
     OUT.with(|o| { *o.borrow_mut() = CString::new(json).unwrap_or_default(); o.borrow().as_ptr() })
 }
 
