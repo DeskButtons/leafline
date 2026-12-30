@@ -367,7 +367,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     if (m == WM_ERASEBKGND) {  // the strip and split divider follow the theme
         RECT r; GetClientRect(h, &r);
-        HBRUSH brush = CreateSolidBrush(private_window() ? RGB(42, 33, 64) : setting("light") ? RGB(213, 228, 216) : RGB(29, 42, 34));
+        HBRUSH brush = CreateSolidBrush(private_window() ? (setting("light") ? RGB(221, 211, 247) : RGB(42, 33, 64)) : setting("light") ? RGB(213, 228, 216) : RGB(29, 42, 34));
         FillRect((HDC)w, &r, brush);
         DeleteObject(brush);
         return 1;
@@ -399,11 +399,13 @@ extern "C" int host_run(const char* data_dir, const char* ui_html) {
     wc.hInstance = GetModuleHandleW(nullptr);
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.lpszClassName = L"Leafline";
+    int icon = private_window() ? 2 : 1;  // purple for the private window
+    if (icon == 2) SetCurrentProcessExplicitAppUserModelID(L"Leafline.Private");  // its own taskbar button
     wc.hbrBackground = (HBRUSH)(COLOR_APPWORKSPACE + 1);  // split divider
     // Icon resource 1 comes from leafline.rc.
-    wc.hIcon = (HICON)LoadImageW(wc.hInstance, MAKEINTRESOURCEW(1), IMAGE_ICON,
+    wc.hIcon = (HICON)LoadImageW(wc.hInstance, MAKEINTRESOURCEW(icon), IMAGE_ICON,
         GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR);
-    wc.hIconSm = (HICON)LoadImageW(wc.hInstance, MAKEINTRESOURCEW(1), IMAGE_ICON,
+    wc.hIconSm = (HICON)LoadImageW(wc.hInstance, MAKEINTRESOURCEW(icon), IMAGE_ICON,
         GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
     RegisterClassExW(&wc);
     g_wnd = CreateWindowW(wc.lpszClassName, private_window() ? L"Leafline (Private)" : L"Leafline", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,

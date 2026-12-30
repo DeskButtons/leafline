@@ -393,9 +393,18 @@ static void wake(int id) {
     mark_sleeping();
 }
 
+// The private window reuses the page tools with the greens swapped for purples.
+static std::wstring themed(std::wstring script) {
+    if (!private_window()) return script;
+    const wchar_t* colors[][2] = {{L"#1d2a22", L"#2a2140"}, {L"#6fcf97", L"#b9a5ff"}, {L"#e6efe8", L"#eee8ff"}};
+    for (auto& c : colors)
+        for (size_t i; (i = script.find(c[0])) != std::wstring::npos;) script.replace(i, 7, c[1]);
+    return script;
+}
+
 static void page_tool(WPARAM key) {
     auto it = g_tabs.find(g_active);
     if (it == g_tabs.end() || !it->second.web) return;
     it->second.ctl->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
-    it->second.web->ExecuteScript(key == 'H' ? PICKER : READER, nullptr);
+    it->second.web->ExecuteScript(themed(key == 'H' ? PICKER : READER).c_str(), nullptr);
 }

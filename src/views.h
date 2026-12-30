@@ -12,6 +12,7 @@ static void settings_state() {
     std::wstring json = wide(settings_json());
     json.pop_back();  // add the one fact only C++ knows
     json += g_ubol_id.empty() ? L",\"ubol\":false}" : L",\"ubol\":true}";
+    if (private_window()) json.insert(json.size() - 1, L",\"private\":true");
     g_settings.web->PostWebMessageAsJson(json.c_str());
 }
 
@@ -87,6 +88,7 @@ static void theme_menus() {
 
 // Native popup, so it isn't clipped by a narrow sidebar.
 static void back_menu() {
+    if (private_window()) return;  // no history there
     std::wstring text = wide(history_recent());
     std::vector<std::wstring> urls;
     theme_menus();
