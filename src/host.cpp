@@ -234,8 +234,9 @@ static void create(int id) {
             if (setting("darken")) apply_darken(v.web.Get());
             attach_features(id);
             ctl->put_ZoomFactor(v.zoom);
-            v.web->Navigate(v.url.c_str());
+            load(v);
             layout();
+            if (id == g_active && v.url == L"about:blank" && !g_show_settings) focus_tab();
             static bool started = false;  // once, so a new tab never steals the address bar's focus
             if (!started && id == g_active) { started = true; focus_tab(); }
             return S_OK;

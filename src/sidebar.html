@@ -58,6 +58,7 @@ nav button:disabled{opacity:.35;background:none}
 :root.pw.light{--bg:#ddd3f7;--card:#f6f3ff;--ink:#231a3d;color-scheme:light}
 .pw #tabs .tab.pinned::after{background:#a78bfa}.pw #tabs .pinned.on{box-shadow:inset 0 0 0 2px #a78bfa}
 .pw #tabs .tab.pinned + .tab:not(.pinned)::before{background:#a78bfa88}
+body{app-region:drag}button,input,.tab,#note{app-region:no-drag}  /* drag the window by any empty spot */
 </style>
 <header><button data-c="winmin" title="Minimize">–</button><button data-c="winmax" title="Maximize or restore">□</button><button data-c="winclose" id="x" title="Close">×</button></header>
 <nav><button data-c="back" title="Back">←</button><button data-c="forward" title="Forward">→</button><button data-c="reload" title="Reload">↻</button></nav>
@@ -109,7 +110,7 @@ host.addEventListener('message', ({data}) => {
   const cur = data.tabs.find(t => t.id === data.active);
   const key = cur && cur.id + cur.url;
   syncStop();
-  if (key !== last) { a.value = cur ? cur.url : ''; last = key; }
+  if (key !== last) { a.value = cur && cur.url !== 'about:blank' ? cur.url : ''; last = key; }
 });
 let sleeping = new Set(), playing = new Set(), muted = new Set(), noteTimer;
 function lfAudio(ids, silent) {

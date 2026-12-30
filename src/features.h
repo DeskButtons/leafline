@@ -300,6 +300,24 @@ static void land_video(int id) {
     run_as_user(id, L"(()=>{if(window.__lfPip&&document.pictureInPictureElement)document.exitPictureInPicture();window.__lfPip=false})()");
 }
 
+// The new tab page: one centred address box.
+static std::wstring new_tab_page() {
+    bool light = setting("light") != 0, secret = private_window() != 0;
+    std::wstring bg = secret ? (light ? L"#fcfbff" : L"#1e1830") : (light ? L"#fbfbfb" : L"#1b1b1b");
+    std::wstring box = secret ? (light ? L"#eee9fb" : L"#2a2140") : (light ? L"#eeeeee" : L"#222222");
+    std::wstring ink = light ? L"#222222" : L"#e8e8e8";
+    return L"<!doctype html><meta charset='utf-8'><title>New Tab</title><style>:root{color-scheme:" +
+        std::wstring(light ? L"light" : L"dark") + L"}body{margin:0;height:100vh;display:grid;place-items:center;background:" + bg +
+        L"}input{width:min(420px,70vw);padding:12px 16px;border:0;border-radius:10px;outline:0;font:14px Segoe UI,sans-serif;background:" +
+        box + L";color:" + ink + L"}</style><input placeholder='Enter a web address' autofocus spellcheck='false' "
+        L"onkeydown=\"if(event.key==='Enter'&&value.trim())chrome.webview.postMessage('go\\n'+value)\">";
+}
+
+static void load(View& v) {
+    if (v.url == L"about:blank") v.web->NavigateToString(new_tab_page().c_str());
+    else v.web->Navigate(v.url.c_str());
+}
+
 static void attach_features(int id) {
     auto found = g_tabs.find(id);
     if (found == g_tabs.end() || !found->second.web) return;
@@ -341,10 +359,12 @@ static void attach_features(int id) {
         }).Get(), &t);
     // Pages may only add or undo hide rules for their own address; they cannot send browser commands.
     web->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>(
-        [](ICoreWebView2* w, ICoreWebView2WebMessageReceivedEventArgs* a) -> HRESULT {
+        [id](ICoreWebView2* w, ICoreWebView2WebMessageReceivedEventArgs* a) -> HRESULT {
             LPWSTR s = nullptr;
             if (SUCCEEDED(a->TryGetWebMessageAsString(&s)) && s) {
                 std::wstring m = s;
+                // Only the new tab page may ask to go somewhere.
+                if (m.rfind(L"go\n", 0) == 0 && id == g_active && source(w) == L"about:blank") emit(L"go " + m.substr(3));
                 bool add = m.rfind(L"hide\n", 0) == 0;
                 if (add || m.rfind(L"undo\n", 0) == 0) {
                     std::wstring url = source(w);

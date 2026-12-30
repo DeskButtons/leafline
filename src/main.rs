@@ -21,6 +21,9 @@ mod hidden;
 mod settings;
 mod store;
 
+/// A local page drawn by host.cpp.
+const NEW_TAB: &str = "about:blank";
+
 struct Tab { id: i32, url: String, title: String, icon: String, pinned: bool, private: bool }
 
 #[derive(Default)]
@@ -127,7 +130,6 @@ fn pin(id: i32) {
     let pinned = STATE.with(|s| {
         let mut s = s.borrow_mut();
         let i = s.tabs.iter().position(|t| t.id == id)?;
-        if s.tabs[i].private { return None; }  // never written to pinned.txt
         let mut tab = s.tabs.remove(i);
         tab.pinned = !tab.pinned;
         let pinned = tab.pinned;
@@ -199,7 +201,7 @@ fn close(id: i32) {
     });
     let Some(next) = next else { return };
     unsafe { host_close(id) };
-    match next { Some(a) => unsafe { host_show(a) }, None => open(&settings::home_url()) }
+    match next { Some(a) => unsafe { host_show(a) }, None => open(NEW_TAB) }
 }
 
 #[no_mangle]
@@ -212,13 +214,12 @@ pub extern "C" fn core_event(msg: *const c_char) {
         "ready" => {
             if STATE.with(|s| s.borrow().tabs.is_empty()) {
                 if !private_mode() { restore(); }
-                if STATE.with(|s| s.borrow().tabs.is_empty()) { open(&settings::home_url()); }
+                if STATE.with(|s| s.borrow().tabs.is_empty()) { open(NEW_TAB); }
             }
         }
         "new" => {  // from a private tab, the new one is private too
             let private = STATE.with(|s| s.borrow().tabs.iter().any(|t| t.id == active && t.private));
-            open_tab(&settings::home_url(), private);
-            unsafe { host_focus_address() }
+            open_tab(NEW_TAB, private);
         }
         "popup" if arg.starts_with("http") => open(arg),
         "sel" => select(num),
