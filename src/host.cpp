@@ -162,6 +162,9 @@ static void shortcuts(ICoreWebView2Controller* ctl) {
             if (key == 'P' && shift) {
                 a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP + 1, 'F', 0); return S_OK;
             }
+            if (key == 'N' && !shift && !alt) {
+                a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP, 0, (LPARAM)"window"); return S_OK;
+            }
             if (key == 'N' && shift && !alt) {
                 a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP, 0, (LPARAM)"private"); return S_OK;
             }

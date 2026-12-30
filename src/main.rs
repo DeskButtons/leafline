@@ -89,7 +89,7 @@ fn sync() {
         (format!("{{\"active\":{},\"tabs\":[{}]}}", s.active, tabs.join(",")), urls.join("\n"))
     });
     unsafe { host_ui(c(&json).as_ptr()) };
-    if !private_mode() {  // a private window must not overwrite the normal tabs
+    if !private_mode() && !extra_window() {  // only the first window saves tabs
         save_pins();
         let _ = fs::write(data_dir().join("session.txt"), session);
     }
@@ -99,6 +99,13 @@ fn open(url: &str) { open_tab(url, false) }
 
 /// True in the separate purple window, started with --private. It saves no tabs.
 fn private_mode() -> bool { std::env::args().any(|a| a == "--private") }
+
+/// An extra normal window from Ctrl+N. The first window owns the saved tabs.
+fn extra_window() -> bool { std::env::args().any(|a| a == "--window") }
+
+fn new_window(flag: &str) {
+    if let Ok(exe) = std::env::current_exe() { let _ = std::process::Command::new(exe).arg(flag).spawn(); }
+}
 
 #[no_mangle]
 pub extern "C" fn private_window() -> i32 { private_mode() as i32 }
@@ -213,7 +220,7 @@ pub extern "C" fn core_event(msg: *const c_char) {
     match cmd {
         "ready" => {
             if STATE.with(|s| s.borrow().tabs.is_empty()) {
-                if !private_mode() { restore(); }
+                if !private_mode() && !extra_window() { restore(); }
                 if STATE.with(|s| s.borrow().tabs.is_empty()) { open(NEW_TAB); }
             }
         }
@@ -233,9 +240,8 @@ pub extern "C" fn core_event(msg: *const c_char) {
             if let Some(id) = id { select(id) }
         }
         "pin" => pin(num),
-        "private" => if let Ok(exe) = std::env::current_exe() {  // a new private window
-            let _ = std::process::Command::new(exe).arg("--private").spawn();
-        }
+        "private" => new_window("--private"),
+        "window" => new_window("--window"),
         "ppopup" if arg.starts_with("http") => open_tab(arg, true),
         "reopen" => if let Some(url) = STATE.with(|s| s.borrow_mut().closed.pop()) { open(&url) },
         "forget" => STATE.with(|s| s.borrow_mut().closed.clear()),

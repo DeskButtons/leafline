@@ -307,7 +307,7 @@ static std::wstring new_tab_page() {
     std::wstring box = secret ? (light ? L"#eee9fb" : L"#2a2140") : (light ? L"#eeeeee" : L"#222222");
     std::wstring ink = light ? L"#222222" : L"#e8e8e8";
     return L"<!doctype html><meta charset='utf-8'><title>New Tab</title><style>:root{color-scheme:" +
-        std::wstring(light ? L"light" : L"dark") + L"}body{margin:0;height:100vh;display:grid;place-items:center;background:" + bg +
+        std::wstring(light ? L"only light" : L"dark") + L"}body{margin:0;height:100vh;display:grid;place-items:center;background:" + bg +
         L"}input{width:min(420px,70vw);padding:12px 16px;border:0;border-radius:10px;outline:0;font:14px Segoe UI,sans-serif;background:" +
         box + L";color:" + ink + L"}</style><input placeholder='Enter a web address' autofocus spellcheck='false' "
         L"onkeydown=\"if(event.key==='Enter'&&value.trim())chrome.webview.postMessage('go\\n'+value)\">";
