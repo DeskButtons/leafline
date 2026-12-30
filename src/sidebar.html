@@ -53,12 +53,14 @@ nav button:disabled{opacity:.35;background:none}
 #tabs .snd::before{content:'🔊'}#tabs .muted .snd::before{content:'🔇'}
 .compact #tabs .tab .snd,#tabs .tab.pinned .snd{position:absolute;right:0;bottom:0;padding:0 1px;font-size:10px;line-height:14px;background:var(--card)}
 #bar{display:flex;justify-content:center;gap:4px}.compact #bar{flex-direction:column;align-items:center}
+#note{text-align:center;padding:6px;opacity:.85}
+:root.pw{--bg:#2a2140;--card:#3d3060;--ink:#eee8ff;color-scheme:dark}
 </style>
 <header><button data-c="winmin" title="Minimize">–</button><button data-c="winmax" title="Maximize or restore">□</button><button data-c="winclose" id="x" title="Close">×</button></header>
 <nav><button data-c="back" title="Back">←</button><button data-c="forward" title="Forward">→</button><button data-c="reload" title="Reload">↻</button></nav>
 <input id="a" placeholder="Search or enter address" spellcheck="false">
 <div id="tabs"></div>
-<button data-c="downloads" id="note" hidden></button>
+<div id="note" hidden></div>
 <button data-c="unsplit" id="unsplit" hidden>× Close split</button>
 <div id="bar"><button data-c="new" title="New tab">+<span> New tab</span></button><button data-c="downloads" title="Downloads">⬇<span> Downloads</span></button></div>
 <button data-c="settings" title="Settings (Ctrl+,)">⚙</button>
@@ -121,10 +123,9 @@ function lfSleep(ids) {
 }
 function lfNote(text, done) {
   const mark = text.startsWith('Bookmark');
-  note.dataset.c = mark ? 'noop' : 'downloads';
-  note.textContent = (mark ? '★ ' : '⬇ ') + text; note.title = mark ? text : text + ' (show downloads)'; note.hidden = false;
+  note.textContent = (mark ? '★ ' : '⬇ ') + text; note.title = text; note.hidden = false;
   clearTimeout(noteTimer);
-  if (done) noteTimer = setTimeout(() => note.hidden = true, 8000);
+  noteTimer = setTimeout(() => note.hidden = true, 8000);
 }
 let icons = {}, loading = new Set();
 function syncStop() {
@@ -160,8 +161,8 @@ function lfNav(back, forward) {
   document.querySelector('[data-c=back]').disabled = !back;
   document.querySelector('[data-c=forward]').disabled = !forward;
 }
-function lf(light, compact, split) {
-  document.documentElement.className = (light ? 'light ' : '') + (compact ? 'compact' : '');
+function lf(light, compact, split, secret) {
+  document.documentElement.className = (light ? 'light ' : '') + (compact ? 'compact' : '') + (secret ? ' pw' : '');
   unsplit.hidden = !split;
 }
 oncontextmenu = e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); };  // keep cut/copy/paste

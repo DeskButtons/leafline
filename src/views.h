@@ -4,7 +4,7 @@ static void sidebar_state() {
     nav_state();
     InvalidateRect(g_wnd, nullptr, TRUE);
     g_ui.web->ExecuteScript((L"window.lf&&lf(" + std::to_wstring(setting("light")) + L"," +
-        std::to_wstring(setting("compact")) + L"," + std::to_wstring(g_split != 0) + L")").c_str(), nullptr);
+        std::to_wstring(setting("compact")) + L"," + std::to_wstring(g_split != 0) + L"," + std::to_wstring(private_window()) + L")").c_str(), nullptr);
 }
 
 static void settings_state() {

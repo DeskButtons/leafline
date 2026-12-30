@@ -86,13 +86,22 @@ fn sync() {
         (format!("{{\"active\":{},\"tabs\":[{}]}}", s.active, tabs.join(",")), urls.join("\n"))
     });
     unsafe { host_ui(c(&json).as_ptr()) };
-    save_pins();
-    let _ = fs::write(data_dir().join("session.txt"), session);
+    if !private_mode() {  // a private window must not overwrite the normal tabs
+        save_pins();
+        let _ = fs::write(data_dir().join("session.txt"), session);
+    }
 }
 
 fn open(url: &str) { open_tab(url, false) }
 
+/// True in the separate purple window, started with --private. It saves no tabs.
+fn private_mode() -> bool { std::env::args().any(|a| a == "--private") }
+
+#[no_mangle]
+pub extern "C" fn private_window() -> i32 { private_mode() as i32 }
+
 fn open_tab(url: &str, private: bool) {
+    let private = private || private_mode();
     let id = STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.next += 1;
@@ -202,7 +211,7 @@ pub extern "C" fn core_event(msg: *const c_char) {
     match cmd {
         "ready" => {
             if STATE.with(|s| s.borrow().tabs.is_empty()) {
-                restore();
+                if !private_mode() { restore(); }
                 if STATE.with(|s| s.borrow().tabs.is_empty()) { open(&settings::home_url()); }
             }
         }
@@ -223,7 +232,9 @@ pub extern "C" fn core_event(msg: *const c_char) {
             if let Some(id) = id { select(id) }
         }
         "pin" => pin(num),
-        "private" => { open_tab(&settings::home_url(), true); unsafe { host_focus_address() } }
+        "private" => if let Ok(exe) = std::env::current_exe() {  // a new private window
+            let _ = std::process::Command::new(exe).arg("--private").spawn();
+        }
         "ppopup" if arg.starts_with("http") => open_tab(arg, true),
         "reopen" => if let Some(url) = STATE.with(|s| s.borrow_mut().closed.pop()) { open(&url) },
         "forget" => STATE.with(|s| s.borrow_mut().closed.clear()),
@@ -250,7 +261,7 @@ pub extern "C" fn core_event(msg: *const c_char) {
 }
 
 fn main() {
-    let dir = c(&data_dir().join("profile").to_string_lossy());
+    let dir = c(&data_dir().join(if private_mode() { "private-profile" } else { "profile" }).to_string_lossy());
     let ui = c(include_str!("sidebar.html"));
     std::process::exit(unsafe { host_run(dir.as_ptr(), ui.as_ptr()) });
 }

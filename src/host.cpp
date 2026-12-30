@@ -26,10 +26,12 @@ static View g_ui;
 static std::map<int, View> g_tabs;
 static int g_active = 0;
 static std::wstring g_html;
+extern "C" int private_window();
 static std::wstring g_ubol_id;  // set once uBlock Origin Lite has loaded
 
 // The optional "ubol" folder beside leafline.exe, or an empty string if it isn't there.
 static std::wstring ubol_folder() {
+    if (private_window()) return L"";  // no extensions there
     wchar_t exe[MAX_PATH] = L"";
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     std::wstring folder = exe;
@@ -365,7 +367,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     if (m == WM_ERASEBKGND) {  // the strip and split divider follow the theme
         RECT r; GetClientRect(h, &r);
-        HBRUSH brush = CreateSolidBrush(setting("light") ? RGB(213, 228, 216) : RGB(29, 42, 34));
+        HBRUSH brush = CreateSolidBrush(private_window() ? RGB(42, 33, 64) : setting("light") ? RGB(213, 228, 216) : RGB(29, 42, 34));
         FillRect((HDC)w, &r, brush);
         DeleteObject(brush);
         return 1;
@@ -404,7 +406,7 @@ extern "C" int host_run(const char* data_dir, const char* ui_html) {
     wc.hIconSm = (HICON)LoadImageW(wc.hInstance, MAKEINTRESOURCEW(1), IMAGE_ICON,
         GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
     RegisterClassExW(&wc);
-    g_wnd = CreateWindowW(wc.lpszClassName, L"Leafline", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+    g_wnd = CreateWindowW(wc.lpszClassName, private_window() ? L"Leafline (Private)" : L"Leafline", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT, 1280, 800, nullptr, nullptr, wc.hInstance, nullptr);
     SetWindowPos(g_wnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER);
     ShowWindow(g_wnd, SW_SHOWDEFAULT);

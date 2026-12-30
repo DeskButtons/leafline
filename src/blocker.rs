@@ -191,11 +191,21 @@ fn without_trackers(url: &str) -> Option<String> {
     Some(format!("{base}{mark}{}{fragment}", kept.join("&")))
 }
 
+/// Google's "unusual traffic" page prints your IP address; run that search on DuckDuckGo instead.
+fn skip_google_check(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://www.google.")?;
+    if !rest.split_once('/')?.1.starts_with("sorry/") { return None; }
+    let next = rest.split_once("continue=")?.1.split('&').next()?;
+    let query = next.split_once("%3Fq%3D").or_else(|| next.split_once("%26q%3D"))?.1;
+    let query = query.split("%26").next()?.replace("%25", "%").replace("%2B", "+");
+    Some(format!("https://duckduckgo.com/?q={query}"))
+}
+
 /// Cleaned address, or an empty string when nothing changed. Valid until the next call.
 #[no_mangle]
 pub extern "C" fn clean_url(url: *const c_char) -> *const c_char {
     thread_local!(static OUT: std::cell::RefCell<std::ffi::CString> = Default::default());
     let url = unsafe { CStr::from_ptr(url) }.to_string_lossy();
-    let clean = without_trackers(&url).unwrap_or_default();
+    let clean = skip_google_check(&url).or_else(|| without_trackers(&url)).unwrap_or_default();
     OUT.with(|o| { *o.borrow_mut() = std::ffi::CString::new(clean).unwrap_or_default(); o.borrow().as_ptr() })
 }
