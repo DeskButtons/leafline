@@ -159,7 +159,12 @@ static void ui_message(const std::wstring& m) {
         auto it = g_tabs.find(_wtoi(m.c_str() + 5));
         if (it != g_tabs.end()) { it->second.muted = !it->second.muted; apply_mute(it->second); mark_audio(); }
     }
-    else if (m == L"downloads") ShellExecuteW(g_wnd, L"open", L"shell:downloads", nullptr, nullptr, SW_SHOWNORMAL);
+    else if (m == L"downloads") {  // WebView2's own download list, shown over the active page
+        if (g_show_settings) toggle_settings();
+        auto it = g_tabs.find(g_active);
+        ComPtr<ICoreWebView2_9> web9;
+        if (it != g_tabs.end() && it->second.web && SUCCEEDED(it->second.web.As(&web9))) web9->OpenDefaultDownloadDialog();
+    }
     else if (m == L"sleepnow") sleep_tabs(true);
     else if (m == L"default") ShellExecuteW(g_wnd, L"open", L"ms-settings:defaultapps", nullptr, nullptr, SW_SHOWNORMAL);
     else if (m.rfind(L"wipe ", 0) == 0 && m.size() == 9) {  // four flags: passwords, history, zoom, cookies and cache

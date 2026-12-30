@@ -60,7 +60,7 @@ nav button:disabled{opacity:.35;background:none}
 <div id="tabs"></div>
 <button data-c="downloads" id="note" hidden></button>
 <button data-c="unsplit" id="unsplit" hidden>× Close split</button>
-<div id="bar"><button data-c="new" title="New tab">+<span> New tab</span></button><button data-c="downloads" title="Open Downloads folder">⬇<span> Downloads</span></button></div>
+<div id="bar"><button data-c="new" title="New tab">+<span> New tab</span></button><button data-c="downloads" title="Downloads">⬇<span> Downloads</span></button></div>
 <button data-c="settings" title="Settings (Ctrl+,)">⚙</button>
 <script>
 const host = window.chrome.webview, send = m => host.postMessage(m);
@@ -122,7 +122,7 @@ function lfSleep(ids) {
 function lfNote(text, done) {
   const mark = text.startsWith('Bookmark');
   note.dataset.c = mark ? 'noop' : 'downloads';
-  note.textContent = (mark ? '★ ' : '⬇ ') + text; note.title = mark ? text : text + ' (open Downloads)'; note.hidden = false;
+  note.textContent = (mark ? '★ ' : '⬇ ') + text; note.title = mark ? text : text + ' (show downloads)'; note.hidden = false;
   clearTimeout(noteTimer);
   if (done) noteTimer = setTimeout(() => note.hidden = true, 8000);
 }
