@@ -1,0 +1,81 @@
+<!doctype html><meta charset="utf-8">
+<style>
+:root{--bg:#172019;--side:#1d2a22;--card:#2e4034;--ink:#e6efe8}
+.light{--bg:#fbfdfb;--side:#d5e4d8;--card:#eaf2eb;--ink:#17261d}
+body{margin:0;display:flex;height:100vh;background:var(--bg);color:var(--ink);font:14px "Segoe UI",sans-serif}
+nav{width:200px;padding:16px;background:var(--side)}main{flex:1;overflow:auto;padding:16px 32px;max-width:620px}
+button,select{font:inherit;color:inherit;background:var(--card);border:0;border-radius:8px;padding:7px 12px}
+nav button{display:block;width:100%;text-align:left;background:none}nav .on{background:var(--card)}
+p{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid var(--card);padding-bottom:12px}
+input{width:20px;height:20px;accent-color:#4c9a6a}
+:root{color-scheme:dark}.light{color-scheme:light}
+input[type=search],input[type=text]{height:auto;padding:7px 12px;box-sizing:border-box;background:var(--card);color:var(--ink);border:0;border-radius:8px;font:inherit}
+:root{color-scheme:dark}.light{color-scheme:light}
+input[type=search],input[type=text]{height:auto;padding:7px 12px;box-sizing:border-box;background:var(--card);color:var(--ink);border:0;border-radius:8px;font:inherit}
+dialog{width:420px;padding:20px;border:0;border-radius:16px;background:var(--side);color:var(--ink);box-shadow:0 12px 40px #0008}
+dialog::backdrop{background:#0009}dialog h2{margin:0 0 8px;font-size:18px}
+dialog label{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--card)}
+dialog small{display:block;opacity:.7}dialog footer{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+dialog footer button{border-radius:18px;padding:8px 18px}dialog .go{background:#4c9a6a;color:#fff}
+.pw{--bg:#1e1830;--side:#2a2140;--card:#3d3060;--ink:#eee8ff}
+.pw.light{--bg:#fcfbff;--side:#ddd3f7;--card:#eee9fb;--ink:#231a3d}
+.pw input{accent-color:#55409c}.pw dialog .go{background:#8a6fe0}
+</style>
+<nav></nav><main></main>
+<script>
+const nav=document.querySelector('nav'),main=document.querySelector('main'),send=m=>chrome.webview.postMessage(m);
+const tabs=['General','Appearance','Tabs & Performance','Privacy & Blocker','Shortcuts','History','Bookmarks','About'];
+let tab=0,s={hidden:[]},past=[],find='',marks=[];
+const el=(tag,props,...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const row=(label,control)=>el('p',{},label,control||'');
+const button=(text,msg,ask)=>el('button',{textContent:text,onclick:()=>{if(!ask||confirm(ask))send(msg)}});
+const select=(key,opts)=>{const e=el('select',{onchange:()=>send('set '+key+' '+e.value)},...opts.map(([v,t])=>new Option(t,v)));e.value=s[key];return e};
+const toggle=key=>{const e=el('input',{type:'checkbox',checked:s[key]==='1',onchange:()=>send('set '+key+' '+(e.checked?1:0))});return e};
+function awake(){
+  const list=(s.awake||'').split(' ').filter(Boolean),save=l=>send('set awake '+l.join(' '));
+  const box=el('input',{type:'text',placeholder:'music.youtube.com',style:'width:220px'});
+  const add=()=>{let d='';try{d=new URL('https://'+box.value.trim().replace(/^https?:\/\//,'')).hostname.replace(/^www\./,'')}catch{}if(d&&!list.includes(d))save([...list,d])};
+  box.onkeydown=e=>{if(e.key==='Enter')add()};
+  return[el('h3',{textContent:'Never sleep these sites'}),row(box,el('button',{textContent:'Add',onclick:add})),
+    ...list.map(d=>row(d,el('button',{textContent:'Remove',onclick:()=>save(list.filter(x=>x!==d))})))];
+}
+// Built outside <main>, so a redraw of the page doesn't close it.
+function askDelete(){
+  const items=[['Saved passwords','Logins Leafline saved for websites'],['Browsing history','Visited pages and recently closed tabs'],['Zoom levels','The zoom remembered for each site'],['Cookies and cache','Signs you out of websites and removes stored site data']];
+  const boxes=items.map((_,i)=>el('input',{type:'checkbox',checked:i===1||i===2}));
+  const box=el('dialog',{},el('h2',{textContent:'Delete browsing data'}),
+    ...items.map(([name,about],i)=>el('label',{},boxes[i],el('span',{},el('b',{textContent:name}),el('small',{textContent:about})))),
+    el('footer',{},el('button',{textContent:'Cancel',onclick:()=>box.close()}),
+      el('button',{textContent:'Delete data',className:'go',onclick:()=>{send('wipe '+boxes.map(b=>b.checked?1:0).join(''));box.close()}})));
+  box.onclose=()=>box.remove();
+  document.body.append(box);box.showModal();
+}
+function draw(){
+  document.documentElement.className=s.theme+(s.private?' pw':'');
+  if(s.private&&tab===5)tab=0;
+  nav.replaceChildren(...tabs.map((t,i)=>s.private&&i===5?'':el('button',{textContent:t,className:i===tab?'on':'',onclick:()=>{tab=i;if(i===5)send('history');if(i===6)send('bookmarks');draw()}})),button('× Close','settings'));
+  const pages=[
+    ()=>[row('Search engine',select('engine',[['duckduckgo','DuckDuckGo'],['google','Google'],['brave','Brave Search'],['startpage','Startpage']])),row('Default browser',button('Set as Default Browser','default')),row('Ask before closing Leafline',toggle('confirmquit'))],
+    ()=>[row('Theme',select('theme',[['dark','Dark'],['light','Light']])),row('Compact sidebar (Ctrl+S)',toggle('compact')),row('Darken light web pages',toggle('darken'))],
+    ()=>[row('Sleep inactive tabs after',select('sleep',[['60','1 min'],['300','5 min'],['900','15 min'],['0','Never']])),row('Free memory',button('Sleep Inactive Tabs Now','sleepnow')),row('Floating video',select('float',[['1','When I switch tabs'],['2','When I switch tabs or apps'],['0','Off']])),...awake()],
+    ()=>[row('Block ads and trackers',toggle('blocker')),...(s.private?[]:[row('Passwords, history, zoom, cookies and cache',el('button',{textContent:'Delete browsing data…',onclick:askDelete}))]),
+      el('h3',{textContent:'uBlock Origin Lite'}),
+      s.private?row('You can’t use uBlock Origin Lite in a private window, because it’s an extension. Leafline’s own blocker still works here.'):s.ubol?row('Loaded from the ubol folder',button('Open its settings','ubol')):row('Not loaded. Put the unzipped extension in a folder named ubol next to leafline.exe, then restart.'),
+      el('p',{textContent:'Why is there no toolbar button? An extension’s pop-up belongs to the browser toolbar. Leafline is built on WebView2, which displays web pages but has no extension toolbar, so the pop-up and its per-site switch can’t be opened for the tab you are on. Its settings page still works here.'}),
+      el('h3',{textContent:'Sites with hidden elements'}),...(s.hidden.length?s.hidden.map(d=>row(d,button('Clear Rules','set clear '+d))):[row('None yet')])],
+    ()=>[['Ctrl+T','New tab'],['Ctrl+D','Bookmark page'],['Ctrl+1 to 9','Go to tab (9 is the last)'],['Ctrl+Shift+N','New private tab'],['Ctrl+Shift+T','Reopen closed tab'],['Ctrl+W','Close tab'],['Ctrl+L','Address bar'],['Ctrl+S','Compact sidebar'],['Ctrl+Alt+N','Split view'],['Ctrl+Shift+H','Hide element'],['Ctrl+Shift+R','Reader mode'],['Ctrl+,','Settings'],['Ctrl+F','Find on page'],['Ctrl+Shift+S','Screenshot'],['Ctrl+Shift+P','Float video'],['Ctrl + / - / 0','Zoom']].map(([k,t])=>row(t,el('kbd',{textContent:k}))),
+    ()=>{const list=el('div',{}),boxes=()=>[...list.querySelectorAll('input')],
+      all=el('input',{type:'checkbox',onchange:()=>boxes().forEach(b=>b.checked=all.checked)}),
+      show=()=>{all.checked=false;list.replaceChildren(...past.filter(([u,t])=>(u+' '+t).toLowerCase().includes(find.toLowerCase())).slice(0,200).map(([u,t])=>row(el('label',{style:'flex:1;min-width:0;overflow-wrap:anywhere'},el('input',{type:'checkbox',value:u+'\t'+t}),' ',el('span',{textContent:t||u,title:u})),button('Open','open '+u))))};
+      list.onchange=()=>{all.checked=boxes().every(b=>b.checked)};
+      const remove=el('button',{textContent:'Delete Selected',onclick:()=>{const picked=boxes().filter(b=>b.checked).map(b=>b.value);if(picked.length)send('history_del '+picked.join('\n'))}});
+      show();return[el('input',{type:'search',value:find,placeholder:'Filter history',style:'width:100%',oninput:e=>{find=e.target.value;show()}}),
+        row(el('label',{},all,' Select All'),el('span',{},remove,' ',button('Clear All History','history_clear','Delete all browsing history?'))),list]},
+    ()=>marks.length?marks.map(([u,t])=>row(el('span',{textContent:t||u,title:u,style:'flex:1;min-width:0;overflow-wrap:anywhere'}),el('span',{},button('Open','open '+u),' ',button('Remove','bm_del '+u)))):[row('No bookmarks yet. Press Ctrl+D on a page.')],
+    ()=>[row('Leafline',el('span',{textContent:'Version '+(s.version||'')})),row('A small browser for Windows. Rust and C++ on Microsoft Edge WebView2.'),
+      row('Licence: MIT'),row('Source code',button('Open GitHub','open https://github.com/DeskButtons/leafline'))]];
+  main.replaceChildren(el('h2',{textContent:tabs[tab]}),...pages[tab]());
+}
+chrome.webview.addEventListener('message',e=>{if(e.data.history)past=e.data.history;else if(e.data.marks)marks=e.data.marks;else s=e.data;draw()});
+send('state');
+</script>
