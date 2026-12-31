@@ -51,6 +51,7 @@ extern "C" void zoom_set(const char* url, double zoom);
 extern "C" void zoom_clear();
 extern "C" void history_del(const char* lines);
 extern "C" void history_clear();
+extern "C" int settings_reload();
 extern "C" const char* clean_url(const char* url);
 extern "C" int bookmark_toggle(const char* url, const char* title);
 extern "C" const char* bookmarks_json();
@@ -386,6 +387,14 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     if (m == WM_CLOSE && setting("confirmquit") &&
         MessageBoxW(h, L"Close Leafline?", L"Leafline", MB_OKCANCEL | MB_ICONQUESTION) != IDOK) return 0;
+    if (m == WM_ACTIVATE && LOWORD(w) != WA_INACTIVE && settings_reload()) {  // changed in another window
+        for (auto& [id, v] : g_tabs) {
+            if (!v.web) continue;
+            apply_blocker(v.web.Get());
+            apply_darken(v.web.Get());
+        }
+        layout(); sidebar_state(); settings_state();
+    }
     if (m == WM_APP + 1) { command(w); return 0; }
     if (m == WM_TIMER) { sleep_tabs(false); return 0; }
     if (m == WM_DESTROY) { PostQuitMessage(0); return 0; }

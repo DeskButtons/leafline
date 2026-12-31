@@ -65,9 +65,22 @@ fn listed(key: &str, url: &str) -> i32 {
         .any(|d| host.strip_suffix(d).is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))) as i32
 }
 
+/// Re-reads settings.json, which another Leafline window may have changed. Returns 1 if it had.
+#[no_mangle]
+pub extern "C" fn settings_reload() -> i32 {
+    let new = load();
+    SET.with(|s| {
+        let mut s = s.borrow_mut();
+        let changed = *s != new;
+        *s = new;
+        changed as i32
+    })
+}
+
 #[no_mangle]
 pub extern "C" fn setting_set(key: *const c_char, value: *const c_char) {
     let (key, value) = unsafe { (text(key), text(value)) };
+    settings_reload(); // so another window's changes are not overwritten
     if key == "clear" { crate::hidden::clear(&value); return; }
     let (key, value) = if key == "floatsite" {  // turn floating off or on for this page's site
         let Some(host) = crate::hidden::host(&value) else { return };
