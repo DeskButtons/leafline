@@ -1,4 +1,6 @@
 /target
+/webview2
+*.zip
 *.exe
 *.pdb
 *.obj
