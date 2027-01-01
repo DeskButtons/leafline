@@ -1,0 +1,9 @@
+/target
+*.exe
+*.pdb
+*.obj
+*.lib
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
