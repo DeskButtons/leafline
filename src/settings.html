@@ -57,6 +57,23 @@ function askDelete(){
   box.onclose=()=>box.remove();
   document.body.append(box);box.showModal();
 }
+// Runs only when the button is pressed. Nothing is downloaded or installed by itself.
+let update={text:'',url:''};
+async function checkUpdate(){
+  update={text:'Checking…',url:''};draw();
+  try{
+    const r=await fetch('https://api.github.com/repos/DeskButtons/leafline/releases/latest',{cache:'no-store'});
+    if(r.status===404)update.text='No published release found.';
+    else if(!r.ok)throw 0;
+    else{
+      const latest=await r.json(),parts=v=>String(v).replace(/^v/i,'').split('.').map(n=>parseInt(n)||0);
+      const a=parts(latest.tag_name),b=parts(s.version),i=[0,1,2].find(i=>(a[i]||0)!==(b[i]||0));
+      if(i!==undefined&&(a[i]||0)>(b[i]||0))update={text:latest.tag_name+' is available.',url:latest.html_url};
+      else update.text='Leafline is up to date.';
+    }
+  }catch{update.text='Couldn’t check. Try again later.'}
+  draw();
+}
 function draw(){
   document.documentElement.className=s.theme+(s.private?' pw':'');
   if(s.private&&tab===5)tab=0;
@@ -79,7 +96,8 @@ function draw(){
       show();return[el('input',{type:'search',value:find,placeholder:'Filter history',style:'width:100%',oninput:e=>{find=e.target.value;show()}}),
         row(el('label',{},all,' Select All'),el('span',{},remove,' ',button('Clear All History','history_clear','Delete all browsing history?'))),list]},
     ()=>marks.length?marks.map(([u,t])=>row(el('span',{textContent:t||u,title:u,style:'flex:1;min-width:0;overflow-wrap:anywhere'}),el('span',{},button('Open','open '+u),' ',button('Remove','bm_del '+u)))):[row('No bookmarks yet. Press Ctrl+D on a page.')],
-    ()=>[row('Leafline',el('span',{textContent:'Version '+(s.version||'')})),row('A small browser for Windows. Rust and C++ on Microsoft Edge WebView2.'),
+    ()=>[row(el('span',{textContent:'Version '+(s.version||'')+(s.size?' · '+s.size+' KB':'')+' · Windows 10 or later'})),
+      row(el('span',{textContent:update.text}),el('span',{},...(update.url?[button('Download','open '+update.url),' ']:[]),el('button',{textContent:'Check for updates',onclick:checkUpdate}))),row('A small browser for Windows. Rust and C++ on Microsoft Edge WebView2.'),
       row('Licence: MIT'),row('Source code',button('Open GitHub','open https://github.com/DeskButtons/leafline'))]];
   main.replaceChildren(el('h2',{textContent:tabs[tab]}),...pages[tab]());
 }

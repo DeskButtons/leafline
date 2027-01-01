@@ -13,6 +13,11 @@ static void settings_state() {
     json.pop_back();  // add the one fact only C++ knows
     json += g_ubol_id.empty() ? L",\"ubol\":false}" : L",\"ubol\":true}";
     if (private_window()) json.insert(json.size() - 1, L",\"private\":true");
+    wchar_t exe[MAX_PATH] = L"";
+    WIN32_FILE_ATTRIBUTE_DATA info{};
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    if (GetFileAttributesExW(exe, GetFileExInfoStandard, &info))  // size of leafline.exe for the About page
+        json.insert(json.size() - 1, L",\"size\":" + std::to_wstring(info.nFileSizeLow / 1024));
     g_settings.web->PostWebMessageAsJson(json.c_str());
 }
 
