@@ -6,6 +6,7 @@ extern "C" {
     fn host_run(data_dir: *const c_char, ui_html: *const c_char) -> i32;
     fn host_open(id: i32, url: *const c_char);
     fn host_private(id: i32);
+    fn host_forward(url: *const c_char) -> i32;
     fn host_open_asleep(id: i32, url: *const c_char);
     fn host_show(id: i32);
     fn host_close(id: i32);
@@ -103,7 +104,13 @@ fn open(url: &str) { open_tab(url, false) }
 fn private_mode() -> bool { std::env::args().any(|a| a == "--private") }
 
 /// An extra normal window from Ctrl+N. The first window owns the saved tabs.
-fn extra_window() -> bool { std::env::args().any(|a| a == "--window") || file_argument().is_some() }
+fn extra_window() -> bool { std::env::args().any(|a| a == "--window") }
+
+/// The file or link Windows asked us to open, as an address.
+fn argument_url() -> Option<String> {
+    let arg = file_argument()?;
+    if arg.starts_with("http://") || arg.starts_with("https://") { Some(arg) } else { file_url(&arg) }
+}
 
 /// The file Windows passed in, as with "Open with".
 fn file_argument() -> Option<String> { std::env::args().skip(1).find(|a| !a.starts_with("--")) }
@@ -238,7 +245,7 @@ pub extern "C" fn core_event(msg: *const c_char) {
         "ready" => {
             if STATE.with(|s| s.borrow().tabs.is_empty()) {
                 if !private_mode() && !extra_window() { restore(); }
-                if let Some(url) = file_argument().as_deref().and_then(file_url) { open(&url); }
+                if let Some(url) = argument_url() { open(&url); }
                 if STATE.with(|s| s.borrow().tabs.is_empty()) { open(NEW_TAB); }
             }
         }
@@ -287,6 +294,12 @@ pub extern "C" fn core_event(msg: *const c_char) {
 }
 
 fn main() {
+    // Already running? Hand the file or link to that window and stop.
+    if !private_mode() && !extra_window() {
+        if let Some(url) = argument_url() {
+            if unsafe { host_forward(c(&url).as_ptr()) } != 0 { return; }
+        }
+    }
     let dir = c(&data_dir().join(if private_mode() { "private-profile" } else { "profile" }).to_string_lossy());
     let ui = c(include_str!("sidebar.html"));
     std::process::exit(unsafe { host_run(dir.as_ptr(), ui.as_ptr()) });

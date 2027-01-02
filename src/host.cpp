@@ -29,7 +29,9 @@ static std::map<int, View> g_tabs;
 static int g_active = 0;
 static std::wstring g_html;
 extern "C" int private_window();
-static std::wstring g_ubol_id;  // set once uBlock Origin Lite has loaded
+static std::wstring g_ubol_id;
+static bool g_ready = false;  // true once tabs can be opened
+static const ULONG_PTR OPEN_MESSAGE = 0x4C454146;  // set once uBlock Origin Lite has loaded
 
 // The optional "ubol" folder beside leafline.exe, or an empty string if it isn't there.
 static std::wstring ubol_folder() {
@@ -259,6 +261,24 @@ static void create(int id) {
         MessageBoxW(g_wnd, L"Private tabs need a newer WebView2 Runtime.", L"Leafline", MB_ICONINFORMATION);
 }
 
+// Sends an address to a running Leafline window. Returns 0 if there is none.
+extern "C" int host_forward(const char* url) {
+    std::wstring text = wide(url);
+    COPYDATASTRUCT data{OPEN_MESSAGE, (DWORD)((text.size() + 1) * sizeof(wchar_t)), (void*)text.c_str()};
+    for (int attempt = 0; attempt < 20; ++attempt, Sleep(500)) {  // it may still be starting
+        HWND other = FindWindowW(L"Leafline", L"Leafline");
+        if (!other) return 0;
+        DWORD process = 0; GetWindowThreadProcessId(other, &process);
+        AllowSetForegroundWindow(process);
+        if (SendMessageW(other, WM_COPYDATA, 0, (LPARAM)&data)) {
+            if (IsIconic(other)) ShowWindow(other, SW_RESTORE);
+            SetForegroundWindow(other);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 extern "C" void host_private(int id) { g_tabs[id].secret = true; }
 
 // A restored tab: no web view until it is first shown.
@@ -399,6 +419,20 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             apply_darken(v.web.Get());
         }
         redraw_new_tabs(); layout(); sidebar_state(); settings_state();
+    }
+    if (m == WM_COPYDATA) {
+        auto* data = (COPYDATASTRUCT*)l;
+        if (!g_ready || data->dwData != OPEN_MESSAGE || data->cbData < sizeof(wchar_t)) return FALSE;
+        std::wstring url((const wchar_t*)data->lpData, data->cbData / sizeof(wchar_t) - 1);
+        if (url.rfind(L"http", 0) == 0 || url.rfind(L"file:", 0) == 0)  // WebView2 can't be called from here
+            PostMessageW(g_wnd, WM_APP + 4, 0, (LPARAM)new std::wstring(L"file " + url));
+        return TRUE;
+    }
+    if (m == WM_APP + 4) {
+        std::wstring* command = (std::wstring*)l;
+        emit(*command);
+        delete command;
+        return 0;
     }
     if (m == WM_APP + 1) { command(w); return 0; }
     if (m == WM_TIMER) { sleep_tabs(false); return 0; }

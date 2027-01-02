@@ -168,10 +168,37 @@ static void load_ubol() {
         }).Get());
 }
 
+static void reg_set(const std::wstring& key, const wchar_t* name, const std::wstring& value) {
+    RegSetKeyValueW(HKEY_CURRENT_USER, key.c_str(), name, REG_SZ, value.c_str(), (DWORD)((value.size() + 1) * sizeof(wchar_t)));
+}
+
+// Lists Leafline in Windows' Default apps, for this user only. Windows lets only you pick the default.
+static void register_browser() {
+    wchar_t exe[MAX_PATH] = L"";
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    std::wstring quoted = L"\"" + std::wstring(exe) + L"\"";
+    for (const wchar_t* type : {L"Software\\Classes\\LeaflineDoc", L"Software\\Classes\\LeaflineURL"}) {
+        reg_set(type, nullptr, L"Leafline");
+        reg_set(std::wstring(type) + L"\\DefaultIcon", nullptr, quoted + L",0");
+        reg_set(std::wstring(type) + L"\\shell\\open\\command", nullptr, quoted + L" \"%1\"");
+    }
+    std::wstring app = L"Software\\Clients\\StartMenuInternet\\Leafline", can = app + L"\\Capabilities";
+    reg_set(app, nullptr, L"Leafline");
+    reg_set(app + L"\\shell\\open\\command", nullptr, quoted);
+    reg_set(can, L"ApplicationName", L"Leafline");
+    reg_set(can, L"ApplicationDescription", L"A small web browser");
+    reg_set(can + L"\\StartMenu", L"StartMenuInternet", L"Leafline");
+    for (const wchar_t* ext : {L".htm", L".html", L".pdf", L".svg", L".txt", L".png", L".jpg", L".jpeg", L".gif", L".webp", L".mp3", L".mp4"})
+        reg_set(can + L"\\FileAssociations", ext, L"LeaflineDoc");
+    for (const wchar_t* scheme : {L"http", L"https"}) reg_set(can + L"\\URLAssociations", scheme, L"LeaflineURL");
+    reg_set(L"Software\\RegisteredApplications", L"Leafline", can);
+    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+}
+
 static void ui_message(const std::wstring& m) {
     if (m == L"settings") toggle_settings();
     else if (m == L"state") settings_state();
-    else if (m == L"ready") { emit(m); load_ubol(); sidebar_state(); mark_sleeping(); mark_audio(); mark_icons(); mark_loading(); }
+    else if (m == L"ready") { emit(m); g_ready = true; load_ubol(); sidebar_state(); mark_sleeping(); mark_audio(); mark_icons(); mark_loading(); }
     else if (m == L"unsplit") { g_split = 0; layout(); sidebar_state(); }
     else if (m.rfind(L"tabmenu ", 0) == 0) PostMessageW(g_wnd, WM_APP + 3, _wtoi(m.c_str() + 8), 0);
     else if (m == L"winmin") ShowWindow(g_wnd, SW_MINIMIZE);
@@ -207,7 +234,10 @@ static void ui_message(const std::wstring& m) {
         if (it != g_tabs.end() && it->second.web && SUCCEEDED(it->second.web.As(&web9))) web9->OpenDefaultDownloadDialog();
     }
     else if (m == L"sleepnow") sleep_tabs(true);
-    else if (m == L"default") ShellExecuteW(g_wnd, L"open", L"ms-settings:defaultapps", nullptr, nullptr, SW_SHOWNORMAL);
+    else if (m == L"default") {
+        register_browser();
+        ShellExecuteW(g_wnd, L"open", L"ms-settings:defaultapps", nullptr, nullptr, SW_SHOWNORMAL);
+    }
     else if (m.rfind(L"wipe ", 0) == 0 && m.size() == 9) {  // four flags: passwords, history, zoom, cookies and cache
         int kinds = 0;
         if (m[5] == L'1') kinds |= COREWEBVIEW2_BROWSING_DATA_KINDS_PASSWORD_AUTOSAVE;
