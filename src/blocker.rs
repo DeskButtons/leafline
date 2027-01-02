@@ -191,13 +191,27 @@ fn without_trackers(url: &str) -> Option<String> {
     Some(format!("{base}{mark}{}{fragment}", kept.join("&")))
 }
 
+/// Undoes one round of percent-encoding.
+fn decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let (mut out, mut i) = (Vec::new(), 0);
+    while i < bytes.len() {
+        let hex = (bytes[i] == b'%').then(|| text.get(i + 1..i + 3)).flatten().and_then(|h| u8::from_str_radix(h, 16).ok());
+        match hex {
+            Some(byte) => { out.push(byte); i += 3; }
+            None => { out.push(bytes[i]); i += 1; }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// Google's "unusual traffic" page prints your IP address; run that search on DuckDuckGo instead.
 fn skip_google_check(url: &str) -> Option<String> {
     let rest = url.strip_prefix("https://www.google.")?;
     if !rest.split_once('/')?.1.starts_with("sorry/") { return None; }
     let next = rest.split_once("continue=")?.1.split('&').next()?;
-    let query = next.split_once("%3Fq%3D").or_else(|| next.split_once("%26q%3D"))?.1;
-    let query = query.split("%26").next()?.replace("%25", "%").replace("%2B", "+");
+    let next = decode(next);  // Google may encode some or all of it
+    let query = next.split_once('?')?.1.split('&').find_map(|pair| pair.strip_prefix("q="))?;
     Some(format!("https://duckduckgo.com/?q={query}"))
 }
 

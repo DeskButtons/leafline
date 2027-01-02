@@ -331,7 +331,7 @@ static void attach_features(int id) {
         [id](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* a) -> HRESULT {
             LPWSTR s = nullptr; a->get_Uri(&s);
             auto it = g_tabs.find(id);
-            if (s && it != g_tabs.end() && it->second.web && (setting("blocker") || it->second.secret)) {
+            if (s && it != g_tabs.end() && it->second.web && (setting("blocker") || it->second.secret || wcsstr(s, L"/sorry/"))) {
                 std::wstring clean = wide(clean_url(utf8(s).c_str()));
                 if (!clean.empty()) {  // start again without the trackers
                     a->put_Cancel(TRUE);
