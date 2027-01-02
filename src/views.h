@@ -18,6 +18,12 @@ static void settings_state() {
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     if (GetFileAttributesExW(exe, GetFileExInfoStandard, &info))  // size of leafline.exe for the About page
         json.insert(json.size() - 1, L",\"size\":" + std::to_wstring(info.nFileSizeLow / 1024));
+    std::ifstream manifest(ubol_folder() + L"\\manifest.json", std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(manifest)), std::istreambuf_iterator<char>()), version;
+    size_t at = text.find("\"version\""), from = at == std::string::npos ? at : text.find('"', at + 9);
+    for (size_t i = from == std::string::npos ? text.size() : from + 1; i < text.size() && (isdigit((unsigned char)text[i]) || text[i] == '.'); ++i)
+        version += text[i];
+    if (!version.empty()) json.insert(json.size() - 1, L",\"ubolVersion\":\"" + wide(version.c_str()) + L"\"");
     g_settings.web->PostWebMessageAsJson(json.c_str());
 }
 
@@ -70,10 +76,15 @@ static void toggle_settings() {
         }).Get());
 }
 
+// Redraws open new tab pages in the current colors.
+static void redraw_new_tabs() {
+    for (auto& [id, v] : g_tabs)
+        if (v.web && source(v.web.Get()) == L"about:blank") v.web->NavigateToString(new_tab_page().c_str());
+}
+
 static void set(const std::string& key, const std::string& value) {
     setting_set(key.c_str(), value.c_str());
-    if (key == "theme")  // redraw any open new tab pages in the new colors
-        for (auto& [id, v] : g_tabs) if (v.web && source(v.web.Get()) == L"about:blank") v.web->NavigateToString(new_tab_page().c_str());
+    if (key == "theme") redraw_new_tabs();
     if (key == "darken")
         for (auto& [id, v] : g_tabs) if (v.web) apply_darken(v.web.Get());
     if (key == "blocker")
@@ -246,10 +257,21 @@ static void bookmark_page() {
     CoTaskMemFree(title);
 }
 
+// Ctrl+O: shows a PDF, picture, text, audio or video file in a new tab.
+static void open_file() {
+    ComPtr<IFileOpenDialog> dialog; ComPtr<IShellItem> item;
+    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) return;
+    PWSTR path = nullptr;
+    if (FAILED(dialog->Show(g_wnd)) || FAILED(dialog->GetResult(&item)) || FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) return;
+    emit(std::wstring(L"file ") + path);
+    CoTaskMemFree(path);
+}
+
 static void command(WPARAM key) {
     if (key == 'H' || key == 'R') { if (!g_show_settings) page_tool(key); }
     else if (key == VK_OEM_PLUS || key == VK_ADD || key == VK_OEM_MINUS || key == VK_SUBTRACT || key == '0' || key == VK_NUMPAD0) zoom(key);
     else if (key >= '1' && key <= '9') emit(L"nth " + std::to_wstring(key - '0'));
+    else if (key == 'O') open_file();
     else if (key == 'D') bookmark_page();
     else if (key == 'F') float_video(g_active, true);
     else if (key == 'P') screenshot();

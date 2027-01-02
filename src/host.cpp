@@ -5,7 +5,9 @@
 #include <map>
 #include <string>
 #include <vector>
+#include <fstream>
 #include <shellapi.h>
+#include <shobjidl.h>
 #include <shlobj.h>
 #include <shlwapi.h>
 #include "WebView2.h"
@@ -168,6 +170,9 @@ static void shortcuts(ICoreWebView2Controller* ctl) {
             }
             if (key == 'N' && shift && !alt) {
                 a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP, 0, (LPARAM)"private"); return S_OK;
+            }
+            if (key == 'O' && !shift && !alt) {
+                a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP + 1, 'O', 0); return S_OK;
             }
             if (key == 'D' && !shift && !alt) {
                 a->put_Handled(TRUE); PostMessageW(g_wnd, WM_APP + 1, 'D', 0); return S_OK;
@@ -393,7 +398,7 @@ static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             apply_blocker(v.web.Get());
             apply_darken(v.web.Get());
         }
-        layout(); sidebar_state(); settings_state();
+        redraw_new_tabs(); layout(); sidebar_state(); settings_state();
     }
     if (m == WM_APP + 1) { command(w); return 0; }
     if (m == WM_TIMER) { sleep_tabs(false); return 0; }
@@ -428,6 +433,7 @@ extern "C" int host_run(const char* data_dir, const char* ui_html) {
     SetTimer(g_wnd, 1, 30000, nullptr);
 
     auto env_options = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
+    env_options->put_AdditionalBrowserArguments(L"--enable-features=ParallelDownloading");
     ComPtr<ICoreWebView2EnvironmentOptions6> options6;
     if (!ubol_folder().empty() && SUCCEEDED(env_options.As(&options6))) options6->put_AreBrowserExtensionsEnabled(TRUE);
     HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, wide(data_dir).c_str(), env_options.Get(),

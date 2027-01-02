@@ -43,6 +43,8 @@ fn data_dir() -> PathBuf {
 fn resolve(input: &str) -> String {
     let s = input.trim();
     let lower = s.to_ascii_lowercase();
+    if lower.starts_with("file:") { return s.into(); }
+    if let Some(url) = file_url(s) { return url; }
     if let Some((bang, query)) = s.split_once(' ') {
         let base = match bang.to_ascii_lowercase().as_str() {
             "yt" => Some("https://www.youtube.com/results?search_query="),
@@ -101,7 +103,22 @@ fn open(url: &str) { open_tab(url, false) }
 fn private_mode() -> bool { std::env::args().any(|a| a == "--private") }
 
 /// An extra normal window from Ctrl+N. The first window owns the saved tabs.
-fn extra_window() -> bool { std::env::args().any(|a| a == "--window") }
+fn extra_window() -> bool { std::env::args().any(|a| a == "--window") || file_argument().is_some() }
+
+/// The file Windows passed in, as with "Open with".
+fn file_argument() -> Option<String> { std::env::args().skip(1).find(|a| !a.starts_with("--")) }
+
+/// "C:\a b.pdf" becomes file:///C:/a%20b.pdf. None if the text isn't a Windows path.
+fn file_url(input: &str) -> Option<String> {
+    let path = input.trim().trim_matches('"').replace('\\', "/");
+    let drive = path.as_bytes().get(1..3) == Some(b":/");
+    let prefix = if drive { "file:///" } else if path.starts_with("//") { "file:" } else { return None };
+    let encoded: String = path.bytes().map(|b| match b {
+        b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'/' | b':' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+        _ => format!("%{b:02X}"),
+    }).collect();
+    Some(format!("{prefix}{encoded}"))
+}
 
 fn new_window(flag: &str) {
     if let Ok(exe) = std::env::current_exe() { let _ = std::process::Command::new(exe).arg(flag).spawn(); }
@@ -221,6 +238,7 @@ pub extern "C" fn core_event(msg: *const c_char) {
         "ready" => {
             if STATE.with(|s| s.borrow().tabs.is_empty()) {
                 if !private_mode() && !extra_window() { restore(); }
+                if let Some(url) = file_argument().as_deref().and_then(file_url) { open(&url); }
                 if STATE.with(|s| s.borrow().tabs.is_empty()) { open(NEW_TAB); }
             }
         }
@@ -242,6 +260,7 @@ pub extern "C" fn core_event(msg: *const c_char) {
         "pin" => pin(num),
         "private" => new_window("--private"),
         "window" => new_window("--window"),
+        "file" => open(&resolve(arg)),
         "ppopup" if arg.starts_with("http") => open_tab(arg, true),
         "reopen" => if let Some(url) = STATE.with(|s| s.borrow_mut().closed.pop()) { open(&url) },
         "forget" => STATE.with(|s| s.borrow_mut().closed.clear()),
