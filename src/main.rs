@@ -173,7 +173,8 @@ fn pin(id: i32) {
 
 /// Adds a saved tab without loading it. It loads the first time it is shown.
 fn restore_tab(url: &str, title: &str, icon: &str, pinned: bool) {
-    if !url.starts_with("http") { return; }
+    // Web pages, opened files and the new tab page can all be restored.
+    if !(url.starts_with("http") || url.starts_with("file:") || url == NEW_TAB) { return; }
     let id = STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.next += 1;
